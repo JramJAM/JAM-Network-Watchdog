@@ -1,0 +1,57 @@
+# Watchdog's per-user files, including copies placed inside the checkout
+NetworkWatchdog/
+NetworkWatchdog-*/
+settings.json
+default-targets.txt
+appearance.txt
+watchdog-cmd-runtime.ps1
+worker.pid
+state.xml
+*.log
+*.log.*
+
+# Credentials and machine-specific overrides
+.env
+.env.*
+!.env.example
+*.local
+*.local.*
+secrets.*
+credentials.*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# Build output, dependencies and tools
+bin/
+obj/
+out/
+dist/
+artifacts/
+packages/
+node_modules/
+TestResults/
+*.dll
+*.exe
+*.pdb
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+.cache/
+__pycache__/
+
+# Temporary files, backups and Windows metadata
+tmp/
+temp/
+*.tmp
+*.bak
+*.old
+*.swp
+*~
+Thumbs.db
+Desktop.ini

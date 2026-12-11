@@ -1,0 +1,14 @@
+#!/bin/sh
+# Git passes the resolved push URL as the second argument.
+case "$2" in
+    https://github.com/JramJAM/JAM-Watchdog|https://github.com/JramJAM/JAM-Watchdog.git|git@github.com:JramJAM/JAM-Watchdog.git) ;;
+    *) echo "Push blocked. Check the JAM Watchdog remote URL." >&2; exit 1 ;;
+esac
+
+# The historical private repository ID is omitted. Fail closed.
+verified=$(gh api --hostname github.com repos/JramJAM/JAM-Watchdog \
+    --jq 'select(.id == 0 and .full_name == "JramJAM/JAM-Watchdog" and .owner.type == "User" and .private == true and .visibility == "private") | .full_name') || exit 1
+if [ "$verified" != "JramJAM/JAM-Watchdog" ]; then
+    echo "Push blocked. GitHub did not confirm the original private JAM Watchdog repository." >&2
+    exit 1
+fi

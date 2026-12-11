@@ -1,0 +1,9 @@
+* text=auto
+# Keep launchers byte-for-byte, including the embedded PowerShell supervisor.
+*.bat -text diff whitespace=cr-at-eol
+*.ps1 text eol=crlf
+*.cs text eol=crlf
+*.md text eol=lf
+.githooks/* text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf
