@@ -5,8 +5,10 @@ The owner explicitly authorizes routine fetches, safe fast-forwards, local commi
 and pushes for completed work to **private JramJAM/JAM-Watchdog** on GitHub.
 Apply this workflow on every computer without asking for routine confirmation.
 
-Keep both batch launchers at the root alongside repository-wide Git and Codex
-files. Put supporting code, documentation, tests and hooks under `Support/`.
+Always keep `README.md` in the repository root so GitHub displays it on the
+project page. Keep both batch launchers and repository-wide Git and Codex
+files there as well. Put supporting code, additional documentation, tests
+and hooks under `Support/`.
 
 ## Before each development task
 
@@ -49,7 +51,7 @@ files. Put supporting code, documentation, tests and hooks under `Support/`.
   commits awaiting a retry. If history contains sensitive information, stop
   before pushing and explain the remediation without revealing the data.
 - Validate each logical milestone. Run `Support/tests/Smoke.ps1` as described
-  in `Support/README.md` and add task-specific checks. Use isolated data and dry run.
+  in the root `README.md` and add task-specific checks. Use isolated data and dry run.
   Do not install a Startup copy, disrupt monitoring, lock the workstation,
   terminate applications or schedule a real shutdown as part of testing.
   Delete temporary test files and directories immediately, even on failure or

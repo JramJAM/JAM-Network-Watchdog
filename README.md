@@ -29,7 +29,7 @@ Set-Location -LiteralPath ".\JAM Watchdog"
 
 Open the cloned folder in Codex. Ask for the next development task as usual.
 On its first task, Codex configures the local Git identity, fast-forward policy
-and the [pre-push check](.githooks/pre-push) according to [AGENTS.md](../AGENTS.md).
+and the [pre-push check](Support/.githooks/pre-push) according to [AGENTS.md](AGENTS.md).
 Git keeps these settings local to each clone. The check uses GitHub CLI to
 verify the destination, original repository ID and private visibility on every
 push. It blocks the push if GitHub cannot confirm them.
