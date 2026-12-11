@@ -5,6 +5,9 @@ The owner explicitly authorizes routine fetches, safe fast-forwards, local commi
 and pushes for completed work to **private JramJAM/JAM-Watchdog** on GitHub.
 Apply this workflow on every computer without asking for routine confirmation.
 
+Keep both batch launchers at the root alongside repository-wide Git and Codex
+files. Put supporting code, documentation, tests and hooks under `Support/`.
+
 ## Before each development task
 
 1. Check `git status --short --branch -uall`, the index, current branch, upstream
@@ -16,8 +19,10 @@ Apply this workflow on every computer without asking for routine confirmation.
    `gh api --hostname github.com repos/JramJAM/JAM-Watchdog` to confirm the
    personal owner, repository ID (removed from this historical snapshot) and private visibility.
    Never change visibility, bypass checks or send work to a substitute repository.
-3. On a fresh clone, review `.githooks/pre-push`, then enable it with
-   `git config --local core.hooksPath .githooks`. Preserve existing custom hooks.
+3. Review `Support/.githooks/pre-push`. On a new clone or after updating from
+   the old `.githooks` location, enable the project hook with
+   `git config --local core.hooksPath Support/.githooks`. Preserve custom hooks.
+   Recheck the path after a fast-forward and before pushing.
    Set `git config --local pull.ff only` and `git config --local push.default simple`.
    Use the owner's GitHub login and GitHub-provided noreply address for local
    commit identity. Never publish a personal email or a machine-derived identity.
@@ -43,8 +48,8 @@ Apply this workflow on every computer without asking for routine confirmation.
   Update ignore rules as needed. Review every outgoing commit, including older
   commits awaiting a retry. If history contains sensitive information, stop
   before pushing and explain the remediation without revealing the data.
-- Validate each logical milestone. Run `tests/Smoke.ps1` as described in the
-  README and add task-specific checks. Use isolated test data and dry run.
+- Validate each logical milestone. Run `Support/tests/Smoke.ps1` as described
+  in `Support/README.md` and add task-specific checks. Use isolated data and dry run.
   Do not install a Startup copy, disrupt monitoring, lock the workstation,
   terminate applications or schedule a real shutdown as part of testing.
   Delete temporary test files and directories immediately, even on failure or

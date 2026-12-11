@@ -3,7 +3,7 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 . (Join-Path $PSScriptRoot 'watchdog-theme.ps1')
 
-$watchdogPath = Join-Path $PSScriptRoot 'watchdog.bat'
+$watchdogPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'watchdog.bat'
 $source = [IO.File]::ReadAllText($watchdogPath)
 $config = [regex]::Match($source, '(?ms)^# BEGIN WATCHDOG CONFIGURATION\r?\n(.*?)^# END WATCHDOG CONFIGURATION\s*$')
 if (-not $config.Success) { throw 'Watchdog settings definitions could not be found.' }

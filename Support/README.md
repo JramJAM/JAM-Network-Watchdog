@@ -29,12 +29,16 @@ Set-Location -LiteralPath ".\JAM Watchdog"
 
 Open the cloned folder in Codex. Ask for the next development task as usual.
 On its first task, Codex configures the local Git identity, fast-forward policy
-and the [pre-push check](.githooks/pre-push) according to [AGENTS.md](AGENTS.md).
+and the [pre-push check](.githooks/pre-push) according to [AGENTS.md](../AGENTS.md).
 Git keeps these settings local to each clone. The check uses GitHub CLI to
 verify the destination, original repository ID and private visibility on every
 push. It blocks the push if GitHub cannot confirm them.
 
 ## Configure and run
+
+Keep the `Support` folder next to both batch launchers. The settings editor
+loads its scripts and theme helper from there and reads the configuration
+definitions from the top-level `watchdog.bat`.
 
 1. Open **Watchdog Settings.bat**. Enter one hostname or IP address per line.
    Use **Test hosts** to check reachability. A device or firewall can block
@@ -86,7 +90,7 @@ deciding whether to update it.
 Run this command from the repository root on a Windows desktop.
 
 ```powershell
-powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\tests\Smoke.ps1
+powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\Support\tests\Smoke.ps1
 ```
 
 The check parses the scripts and embedded supervisor, loads the Windows theme

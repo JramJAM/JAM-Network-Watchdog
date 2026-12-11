@@ -1,11 +1,12 @@
 # Run in a fresh Windows PowerShell 5.1 process with -STA.
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
+$support = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent $support
 $batch = [IO.File]::ReadAllText((Join-Path $root 'watchdog.bat'))
 $launcher = [IO.File]::ReadAllText((Join-Path $root 'Watchdog Settings.bat'))
-if (!$launcher.Contains('%~dp0watchdog-settings.ps1')) { throw 'Settings launcher target changed.' }
+if (!$launcher.Contains('"%~dp0Support\watchdog-settings.ps1"')) { throw 'Settings launcher target changed.' }
 foreach ($file in 'watchdog-settings.ps1', 'watchdog-theme.ps1') {
-    [void][scriptblock]::Create([IO.File]::ReadAllText((Join-Path $root $file)))
+    [void][scriptblock]::Create([IO.File]::ReadAllText((Join-Path $support $file)))
 }
 $marker = [regex]::Match($batch, '(?m)^:embedded_supervisor\r?\n')
 if (!$marker.Success) { throw 'Missing embedded supervisor.' }
@@ -39,7 +40,7 @@ try {
 
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     $script:preferredMode = 'System'
-    . (Join-Path $root 'watchdog-theme.ps1')
+    . (Join-Path $support 'watchdog-theme.ps1')
     $appearance = Get-WindowsAppearance
     if (!$appearance.Family -or $appearance.Scale -le 0) { throw 'Windows appearance unavailable.' }
 } finally {
