@@ -73,6 +73,19 @@ try {
         $base = Invoke-FixtureGit rev-parse HEAD
         Assert-PrivacyCheck 'clean range' $true "$start..$base"
 
+        Copy-Item -LiteralPath $batch -Destination (Join-Path $repo 'watchdog.bat')
+        Invoke-FixtureGit add -- watchdog.bat
+        Assert-PrivacyCheck 'extra legacy launcher in index' $false
+        Invoke-FixtureGit rm -q --cached -- 'JAM Network Watchdog.bat'
+        Assert-PrivacyCheck 'legacy name in index' $false
+        Invoke-FixtureGit commit -qm 'Simulate an unreviewed launcher using the old name'
+        $legacy = Invoke-FixtureGit rev-parse HEAD
+        Assert-PrivacyCheck 'unreviewed legacy launcher in history' $false "$base..$legacy"
+        Invoke-FixtureGit rm -q -- watchdog.bat
+        Invoke-FixtureGit add -- 'JAM Network Watchdog.bat'
+        Invoke-FixtureGit commit -qm 'Restore current launcher name'
+        $base = Invoke-FixtureGit rev-parse HEAD
+
         [IO.File]::WriteAllText($docs, $target)
         Invoke-FixtureGit add -- README.md
         [IO.File]::WriteAllText($docs, 'Fixture documentation')

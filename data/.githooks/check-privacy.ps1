@@ -56,6 +56,12 @@ try {
     } else {
         $revisions = Read-Git write-tree
     }
+    # Only the two reviewed historical files may use the old launcher name.
+    # Both still pass through the same content and safe-default checks below.
+    $historicalLaunchers = @(
+        'ec128bffdfdd0beb1a28be5a9d4ace3b3a55a32c'
+        '410e317a89baa2a77e28ee64f255a1c59d3fbbfa'
+    )
     $checked = @{}
     foreach ($revision in $revisions) {
         if ($Range) { Check-Text ((Read-Git log -1 --format=%B $revision) -join "`n") }
@@ -68,7 +74,16 @@ try {
                 Block 'Remove local settings, runtime files or logs from Git.'
             }
             Check-Text $path
-            if ($path -ceq 'JAM Network Watchdog.bat') { $launcher = $id }
+            if ($path -ieq 'watchdog.bat') {
+                if (!$Range -or $path -cne 'watchdog.bat' -or $id -notin $historicalLaunchers) {
+                    Block 'Only reviewed historical commits may use the old launcher name.'
+                }
+                if ($launcher) { Block 'Multiple launchers.' }
+                $launcher = $id
+            } elseif ($path -ceq 'JAM Network Watchdog.bat') {
+                if ($launcher) { Block 'Multiple launchers.' }
+                $launcher = $id
+            }
             if (!$checked.ContainsKey($id)) {
                 $text = (Read-Git cat-file blob $id) -join "`n"
                 Check-Text $text
