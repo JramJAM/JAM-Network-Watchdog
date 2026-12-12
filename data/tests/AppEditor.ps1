@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 $editor = Join-Path (Split-Path -Parent $PSScriptRoot) 'watchdog-settings.ps1'
 $originalData = $env:LOCALAPPDATA
-$sandbox = Join-Path ([IO.Path]::GetTempPath()) ('JAM-Watchdog-test-' + [guid]::NewGuid().ToString('N'))
+$sandbox = Join-Path ([IO.Path]::GetTempPath()) ('JAM-Network-Watchdog-test-' + [guid]::NewGuid().ToString('N'))
 $directory = Join-Path $sandbox 'NetworkWatchdog'
 $fixture = Join-Path $directory 'settings.json'
 $probe = [Windows.Forms.Timer]@{ Interval = 150 }
@@ -14,6 +14,13 @@ $probe.Add_Tick({
     try {
         if ($settingsPath -ne $fixture -or !$dryRun.Checked) { throw 'Expected isolated dry run.' }
         if ($test.Step -eq 'Start') {
+            if ($form.Text -cne 'JAM Network Watchdog Settings' -or $title.Text -cne 'JAM Network Watchdog' -or
+                $historyBox.AccessibleName -cne 'JAM Network Watchdog event history') {
+                throw 'Unexpected Settings window name, heading or event history label.'
+            }
+            if ($title.PreferredWidth -gt $title.Width -or $title.Right -gt $followWindows.Left) {
+                throw 'The application name does not fit in the Settings header.'
+            }
             if ($hostBox.Text -ne '127.0.0.1' -or $requiredBox.Text -or $appList.Items.Count) {
                 throw 'First run must show only loopback and no apps.'
             }

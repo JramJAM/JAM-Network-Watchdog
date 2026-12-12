@@ -1,4 +1,4 @@
-# Watchdog's per-user files, including copies placed inside the checkout
+# JAM Network Watchdog's per-user files, including copies placed inside the checkout
 NetworkWatchdog/
 NetworkWatchdog-*/
 settings.json

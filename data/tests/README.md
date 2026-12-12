@@ -1,9 +1,10 @@
-# Check the JAM Watchdog program files
+# Check the JAM Network Watchdog program files
 
-If **Watchdog Settings** won't open, you can check the files without starting
+If **JAM Network Watchdog Settings** won't open, you can check the files without starting
 monitoring, adding a Startup copy, or changing your saved settings.
 
-1. In File Explorer, open the folder containing both `.bat` files and `data`.
+1. In File Explorer, open the folder containing `JAM Network Watchdog.bat`,
+   `JAM Network Watchdog Settings.bat` and the `data` folder.
 2. Type `powershell` in the address bar and press **Enter**.
 3. Run the following command only if you trust the files you downloaded.
    It runs the check in a separate Windows PowerShell process with the
@@ -16,7 +17,7 @@ monitoring, adding a Startup copy, or changing your saved settings.
 A result beginning with `PASS` means the check could read the launchers,
 parse the scripts, validate temporary settings, match simulated processes,
 verify dry-run actions, and load Windows appearance information. To check
-your network, use **Test hosts** in Watchdog Settings.
+your network, use **Test hosts** in Settings.
 
 If the check fails, verify that the `data` folder and both launchers came
 from the same download. Extract a fresh copy into a new folder and try the
@@ -54,4 +55,4 @@ defaults, reject local runtime files and compare text with hosts and apps
 saved on this PC. They cannot recognize every private value from another
 computer. Review code, examples, tests and commit messages before sharing.
 
-[Return to the JAM Watchdog instructions](../../README.md)
+[Return to the JAM Network Watchdog instructions](../../README.md)

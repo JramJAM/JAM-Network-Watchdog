@@ -1,8 +1,8 @@
-# JAM Watchdog
+# JAM Network Watchdog
 
 Work in this checkout. Do not import files or history from other Watchdog projects.
 The owner authorizes routine fetches, safe fast-forwards and local commits.
-**JramJAM/JAM-Watchdog is public.** Obtain explicit owner authorization for
+**JramJAM/JAM-Network-Watchdog is public.** Obtain explicit owner authorization for
 each publication. Never merge or publish history from another repository.
 
 Always keep `README.md` in the repository root so GitHub displays it on the
@@ -16,9 +16,9 @@ and hooks under `data/`.
    and both fetch and push URLs. Preserve user edits, staged work, untracked and
    ignored files. Do not switch branches or complete an in-progress Git operation
    on the user's behalf. The usual branch is `main` tracking `origin/main`.
-2. Verify `origin` points only to `https://github.com/JramJAM/JAM-Watchdog.git`
+2. Verify `origin` points only to `https://github.com/JramJAM/JAM-Network-Watchdog.git`
    or the equivalent GitHub SSH URL. Check `gh auth status` and use
-   `gh api --hostname github.com repos/JramJAM/JAM-Watchdog` to confirm the
+   `gh api --hostname github.com repos/JramJAM/JAM-Network-Watchdog` to confirm the
    personal owner, repository ID `1493947919` and public visibility.
    Never change visibility, bypass checks or send work to a substitute repository.
 3. Review `data/.githooks/pre-push`. On a new clone or after moving

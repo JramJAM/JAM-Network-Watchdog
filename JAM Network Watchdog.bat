@@ -10,14 +10,15 @@ powershell.exe -NoProfile -NonInteractive -Command ^
     "try {" ^
     "    $startup = [Environment]::GetFolderPath('Startup', 'Create');" ^
     "    if (-not $startup) { throw 'The Startup folder could not be located.' };" ^
-    "    $startupCopy = [IO.Path]::Combine($startup, 'watchdog.bat');" ^
-    "    if (-not [IO.File]::Exists($startupCopy)) {" ^
+    "    $startupCopy = [IO.Path]::Combine($startup, 'JAM Network Watchdog.bat');" ^
+    "    $legacyCopy = [IO.Path]::Combine($startup, 'watchdog.bat');" ^
+    "    if (-not [IO.File]::Exists($startupCopy) -and -not [IO.File]::Exists($legacyCopy)) {" ^
     "        $temporary = $startupCopy + '.' + [guid]::NewGuid().ToString('N') + '.tmp';" ^
     "        try { [IO.File]::Copy($env:WATCHDOG_LAUNCHER, $temporary); [IO.File]::Move($temporary, $startupCopy) }" ^
     "        catch [IO.IOException] { if (-not [IO.File]::Exists($startupCopy)) { throw } }" ^
     "        finally { [IO.File]::Delete($temporary) }" ^
     "    }" ^
-    "} catch { Write-Warning ('Could not copy the watchdog to Startup. ' + $_.Exception.Message) };" ^
+    "} catch { Write-Warning ('Could not copy JAM Network Watchdog to Startup. ' + $_.Exception.Message) };" ^
     "$source = [IO.File]::ReadAllText($env:WATCHDOG_LAUNCHER);" ^
     "$marker = [regex]::Match($source, '(?m)^:embedded_supervisor\r?\n');" ^
     "if (-not $marker.Success) { throw 'Embedded supervisor was not found.' };" ^
@@ -34,14 +35,14 @@ powershell.exe -NoProfile -NonInteractive -Command ^
     "    }" ^
     "} finally { [IO.File]::Delete($temporary) }"
 if errorlevel 1 (
-    echo Could not prepare the network watchdog supervisor.
+    echo Could not prepare the JAM Network Watchdog supervisor.
     exit /b 1
 )
 start "" /min powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%SUPERVISOR%" "%WATCHDOG_LAUNCHER%"
 exit /b
 
 :worker
-title Network Watchdog
+title JAM Network Watchdog
 if not defined WATCHDOG_WORKER_DIR exit /b 1
 if not defined WATCHDOG_RUNTIME exit /b 1
 set "WATCHDOG_MODE=%~1"
@@ -498,7 +499,7 @@ if ($WorkerMode) {
     }
 }
 
-if (-not $WatchdogPath) { throw 'A watchdog batch path is required.' }
+if (-not $WatchdogPath) { throw 'The path to JAM Network Watchdog.bat is required.' }
 
 $ownsMutex = $false
 $mutex = [Threading.Mutex]::new($true, 'Local\NetworkWatchdog.Supervisor', [ref]$ownsMutex)
@@ -523,7 +524,7 @@ try {
 
     while ([NetworkWatchdog.Session]::GetSystemMetrics($sessionEndingMetric) -eq 0) {
         if (-not (Test-Path -LiteralPath $WatchdogPath -PathType Leaf)) {
-            throw "Missing watchdog batch file: $WatchdogPath"
+            throw "Missing JAM Network Watchdog batch file: $WatchdogPath"
         }
 
         $workerDirectory = Join-Path ([IO.Path]::GetTempPath()) ('NetworkWatchdog-' + [guid]::NewGuid().ToString('N'))

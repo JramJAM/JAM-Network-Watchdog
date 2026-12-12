@@ -2,8 +2,15 @@
 $ErrorActionPreference = 'Stop'
 $dataDirectory = Split-Path -Parent $PSScriptRoot
 $root = Split-Path -Parent $dataDirectory
-$batch = [IO.File]::ReadAllText((Join-Path $root 'watchdog.bat'))
-$launcher = [IO.File]::ReadAllText((Join-Path $root 'Watchdog Settings.bat'))
+$batch = [IO.File]::ReadAllText((Join-Path $root 'JAM Network Watchdog.bat'))
+$launcher = [IO.File]::ReadAllText((Join-Path $root 'JAM Network Watchdog Settings.bat'))
+if ($batch -cnotmatch '(?m)^title JAM Network Watchdog\r?$' -or
+    $launcher -cnotmatch '(?m)^title JAM Network Watchdog Settings\r?$') { throw 'Unexpected launcher title.' }
+if (!$batch.Contains("[IO.Path]::Combine(`$startup, 'JAM Network Watchdog.bat')") -or
+    !$batch.Contains("[IO.Path]::Combine(`$startup, 'watchdog.bat')") -or
+    !$batch.Contains('if (-not [IO.File]::Exists($startupCopy) -and -not [IO.File]::Exists($legacyCopy))')) {
+    throw 'Startup must recognize both launcher names before creating a copy.'
+}
 if (!$launcher.Contains('"%~dp0data\watchdog-settings.ps1"')) { throw 'Settings launcher target changed.' }
 foreach ($file in 'watchdog-settings.ps1', 'watchdog-theme.ps1') {
     [void][scriptblock]::Create([IO.File]::ReadAllText((Join-Path $dataDirectory $file)))
@@ -15,7 +22,7 @@ $config = [regex]::Match($batch, '(?ms)^# BEGIN WATCHDOG CONFIGURATION\r?\n(.*?)
 if (!$config.Success) { throw 'Missing settings definitions.' }
 
 $originalData = $env:LOCALAPPDATA
-$sandbox = Join-Path ([IO.Path]::GetTempPath()) ('JAM-Watchdog-test-' + [guid]::NewGuid().ToString('N'))
+$sandbox = Join-Path ([IO.Path]::GetTempPath()) ('JAM-Network-Watchdog-test-' + [guid]::NewGuid().ToString('N'))
 $directory = Join-Path $sandbox 'NetworkWatchdog'
 $fixture = Join-Path $directory 'settings.json'
 $legacyFixture = Join-Path $directory 'legacy-apps.json'
@@ -93,7 +100,7 @@ try {
     $matched = @(Get-WatchdogAppMatches $snapshot 'EXAMPLE [1].EXE' $ids)
     if (($matched.Id -join ',') -ne '10,11') { throw 'App matching must be literal and case-insensitive.' }
     $matched = @(Get-WatchdogAppMatches $snapshot @('cmd.exe', 'powershell.exe') $ids)
-    if (($matched.Id -join ',') -ne '17') { throw 'Watchdog processes must be excluded.' }
+    if (($matched.Id -join ',') -ne '17') { throw 'JAM Network Watchdog processes must be excluded.' }
     function Invoke-WatchdogCommand { throw 'Unexpected system command.' }
     function Get-Process { throw 'Unexpected process enumeration.' }
     function Start-Process { throw 'Unexpected process launch.' }

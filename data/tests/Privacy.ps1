@@ -4,7 +4,7 @@ $data = Split-Path -Parent $PSScriptRoot
 $guard = Join-Path $data '.githooks\check-privacy.ps1'
 $root = Split-Path -Parent $data
 $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
-$name = 'JAM-Watchdog-privacy-' + [guid]::NewGuid().ToString('N')
+$name = 'JAM-Network-Watchdog-privacy-' + [guid]::NewGuid().ToString('N')
 $sandbox = Join-Path $temp $name
 $repo = Join-Path $sandbox 'repo'
 $local = Join-Path $sandbox 'profile'
@@ -55,15 +55,15 @@ try {
     Invoke-FixtureGit config --local core.hooksPath $empty.FullName
     Invoke-FixtureGit config --local user.name 'Privacy Test'
     Invoke-FixtureGit config --local user.email 'fixture@example.invalid'
-    $batch = Join-Path $repo 'watchdog.bat'
+    $batch = Join-Path $repo 'JAM Network Watchdog.bat'
     $docs = Join-Path $repo 'README.md'
     $test = Join-Path $repo 'data\tests\Fixture.ps1'
     Copy-Item -LiteralPath (Join-Path $root '.gitignore') -Destination $repo
-    Copy-Item -LiteralPath (Join-Path $root 'watchdog.bat') -Destination $batch
+    Copy-Item -LiteralPath (Join-Path $root 'JAM Network Watchdog.bat') -Destination $batch
     $clean = [IO.File]::ReadAllText($batch)
     Push-Location -LiteralPath $repo
     try {
-        Invoke-FixtureGit add -- .gitignore watchdog.bat
+        Invoke-FixtureGit add -- .gitignore 'JAM Network Watchdog.bat'
         Assert-PrivacyCheck 'clean index' $true
         Invoke-FixtureGit commit -qm 'Clean fixture'
         $start = Invoke-FixtureGit rev-parse HEAD
@@ -102,7 +102,7 @@ try {
         $unsafe = $clean.Replace('CLOSE_APPS = @()', 'CLOSE_APPS = @($selected)')
         if ($unsafe -eq $clean) { throw 'Cannot find the empty app list fixture.' }
         [IO.File]::WriteAllText($batch, $unsafe)
-        Invoke-FixtureGit add -- watchdog.bat
+        Invoke-FixtureGit add -- 'JAM Network Watchdog.bat'
         Assert-PrivacyCheck 'nonempty defaults unrelated to local settings' $false
     } finally {
         Pop-Location

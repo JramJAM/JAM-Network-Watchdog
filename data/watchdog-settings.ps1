@@ -3,10 +3,11 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
 . (Join-Path $PSScriptRoot 'watchdog-theme.ps1')
 
-$watchdogPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'watchdog.bat'
+$productName = 'JAM Network Watchdog'
+$watchdogPath = Join-Path (Split-Path -Parent $PSScriptRoot) "$productName.bat"
 $source = [IO.File]::ReadAllText($watchdogPath)
 $config = [regex]::Match($source, '(?ms)^# BEGIN WATCHDOG CONFIGURATION\r?\n(.*?)^# END WATCHDOG CONFIGURATION\s*$')
-if (-not $config.Success) { throw 'Watchdog settings definitions could not be found.' }
+if (-not $config.Success) { throw "Could not find the settings definitions in $productName.bat." }
 . ([scriptblock]::Create($config.Groups[1].Value))
 
 $appearancePath = Join-Path $watchdogDirectory 'appearance.txt'
@@ -28,7 +29,7 @@ function Write-SettingsFile([string]$path, [string]$content) {
 }
 
 $form = [Windows.Forms.Form]@{
-    Text = 'Watchdog Settings'
+    Text = "$productName Settings"
     ClientSize = [Drawing.Size]::new(650, 646)
     FormBorderStyle = 'FixedDialog'
     MaximizeBox = $false
@@ -77,7 +78,7 @@ function Add-CheckBox($parent, $caption, $x, $y) {
     return $box
 }
 
-$title = Add-Label $form 'Watchdog settings' 20 14 388 34
+$title = Add-Label $form $productName 20 14 388 34
 $title.Font = [Drawing.Font]::new([Drawing.SystemFonts]::MessageBoxFont.FontFamily, 18, [Drawing.FontStyle]::Bold)
 $modeTip = [Windows.Forms.ToolTip]::new()
 $symbolFont = [Drawing.Font]::new('Segoe MDL2 Assets', 13)
@@ -159,7 +160,7 @@ foreach ($field in $watchdogNumbers) {
 
 $dryRun = Add-CheckBox $response 'Dry run' 16 14
 $null = Add-Label $response 'Log the selected actions without performing them.' 36 42 540 25
-$null = Add-Label $response 'When Watchdog detects a failure or its worker closes unexpectedly' 16 72 568 24
+$null = Add-Label $response 'When a host check triggers a response or the monitor closes unexpectedly' 16 72 568 24
 $lock = Add-CheckBox $response 'Lock the workstation' 16 95
 $null = Add-Label $response 'Force-close checked apps (all matching instances)' 16 135 435 24
 $appList = [Windows.Forms.ListView]@{
@@ -185,12 +186,12 @@ $modeTip.SetToolTip($browseApps, 'Add one or more .exe files by name.')
 $shutdown = Add-CheckBox $response 'Schedule a forced shutdown' 16 327
 
 $null = Add-Label $history 'Latest events from monitoring, failure responses, and recovery.' 16 15 568 27
-$historyBox = Add-TextBox $history 'Watchdog event history' 16 48 568 350
+$historyBox = Add-TextBox $history "$productName event history" 16 48 568 350
 $historyBox.ReadOnly = $true
 $refresh = Add-Button $history 'Refresh' 16 409 102
 $historyStatus = Add-Label $history '' 129 416 455 23
 
-$status = Add-Label $form 'Saved settings take effect the next time the updated Watchdog starts.' 20 550 610 22
+$status = Add-Label $form "Saved settings take effect when $productName restarts." 20 550 610 22
 $startupStatus = Add-Label $form '' 20 573 610 24
 $reset = Add-Button $form 'Restore defaults' 20 603 145
 $save = Add-Button $form 'Save' 441 603 89
@@ -421,7 +422,7 @@ $save.Add_Click({
         }
         $validated = ConvertTo-WatchdogSettings $values
         Write-SettingsFile $settingsPath ($validated | ConvertTo-Json -Depth 4)
-        $status.Text = 'Saved. Changes take effect the next time the updated Watchdog starts.'
+        $status.Text = "Saved. Changes take effect when $productName restarts."
     } catch {
         Show-SettingsError $_.Exception.Message
     }
@@ -486,9 +487,12 @@ try {
 }
 $startupFolder = [Environment]::GetFolderPath('Startup', 'DoNotVerify')
 if ($startupFolder) {
-    $startupCopy = Join-Path $startupFolder 'watchdog.bat'
+    $startupCopy = Join-Path $startupFolder "$productName.bat"
+    $legacyCopy = Join-Path $startupFolder 'watchdog.bat'
     try {
-        if ([IO.File]::Exists($startupCopy) -and [IO.File]::ReadAllText($startupCopy) -cne $source) {
+        if ([IO.File]::Exists($legacyCopy)) {
+            $startupStatus.Text = 'Windows Startup still has an older launcher. See the upgrade steps in README.md.'
+        } elseif ([IO.File]::Exists($startupCopy) -and [IO.File]::ReadAllText($startupCopy) -cne $source) {
             $startupStatus.Text = 'Windows Startup has a different copy. It may ignore these settings.'
         }
     } catch {

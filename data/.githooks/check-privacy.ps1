@@ -32,7 +32,7 @@ function Get-LocalValues {
 }
 
 function Block([string]$reason) {
-    [Console]::Error.WriteLine("Watchdog privacy check blocked Git. $reason")
+    [Console]::Error.WriteLine("JAM Network Watchdog privacy check blocked Git. $reason")
     exit 1
 }
 
@@ -41,7 +41,7 @@ function Check-Text([string]$text) {
         Block 'Found a local host or app value. Review the snapshot and commit message privately.'
     }
     if ($text -match '"(TARGETS|REQUIRED_HOSTS|CLOSE_APPS)"\s*:') {
-        Block 'Found a copy of Watchdog settings.'
+        Block 'Found a copy of JAM Network Watchdog settings.'
     }
 }
 
@@ -68,7 +68,7 @@ try {
                 Block 'Remove local settings, runtime files or logs from Git.'
             }
             Check-Text $path
-            if ($path -ceq 'watchdog.bat') { $launcher = $id }
+            if ($path -ceq 'JAM Network Watchdog.bat') { $launcher = $id }
             if (!$checked.ContainsKey($id)) {
                 $text = (Read-Git cat-file blob $id) -join "`n"
                 Check-Text $text
