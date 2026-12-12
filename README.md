@@ -1,5 +1,7 @@
 # JAM Network Watchdog
 
+**[Download the latest official release for Windows 11](https://github.com/JramJAM/JAM-Network-Watchdog/releases/latest)**
+
 ## Overview
 
 JAM Network Watchdog records when devices on your network stop responding and when they come back. Use it to track a router that keeps dropping out or check whether a printer is reachable.
@@ -19,9 +21,10 @@ The app sends a short request called a **ping** from your PC. A device can answe
 
 ## Installation
 
-1. On the [JAM Network Watchdog GitHub page](https://github.com/JramJAM/JAM-Network-Watchdog), select **Code** → **Download ZIP**. [GitHub's download guide](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives) shows where to find it.
-2. In File Explorer, right-click the downloaded ZIP file, select **Extract All**, and choose a folder you can find again.
-3. Open the extracted folder. Keep `JAM Network Watchdog Settings.bat`, `JAM Network Watchdog.bat`, and the `data` folder together. There's no separate installer.
+1. Open the [latest official release](https://github.com/JramJAM/JAM-Network-Watchdog/releases/latest) on GitHub.
+2. Under **Assets**, download the ZIP file whose name starts with `JAM-Network-Watchdog-`. The numbers in the filename are the release date. Skip the **Source code** links.
+3. In File Explorer, right-click the downloaded ZIP file, select **Extract All**, and choose a folder you can find again.
+4. Open the extracted folder. Keep `JAM Network Watchdog Settings.bat`, `JAM Network Watchdog.bat`, and the `data` folder together. There's no separate installer.
 
 Windows may hide the `.bat` ending. Look for **JAM Network Watchdog Settings** to begin.
 
