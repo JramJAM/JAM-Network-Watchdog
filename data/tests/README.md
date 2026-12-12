@@ -14,11 +14,26 @@ monitoring, adding a Startup copy, or changing your saved settings.
    ```
 
 A result beginning with `PASS` means the check could read the launchers,
-parse the scripts, validate temporary settings, and load Windows appearance
-information. To check your network, use **Test hosts** in Watchdog Settings.
+parse the scripts, validate temporary settings, match simulated processes,
+verify dry-run actions, and load Windows appearance information. To check
+your network, use **Test hosts** in Watchdog Settings.
 
 If the check fails, verify that the `data` folder and both launchers came
 from the same download. Extract a fresh copy into a new folder and try the
 check again.
+
+## Check the app list in Settings
+
+The optional interface test briefly opens and closes its own Settings
+dialogs. Leave those windows alone until the check finishes. It uses
+temporary dry-run settings, supplies example file names, and shows only
+the test process in the picker. It never starts the monitor.
+
+```powershell
+powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\data\tests\AppEditor.ps1
+```
+
+Look for `PASS` to confirm adding, editing, unchecking, saving, removing,
+and restoring the empty app list.
 
 [Return to the JAM Watchdog instructions](../../README.md)

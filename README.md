@@ -25,7 +25,7 @@ You choose which devices count, how many replies they can miss in a row, and wha
 
 Use a **Windows 11** desktop with **Windows PowerShell 5.1** (`powershell.exe`), **.NET Framework** with Windows Forms, and the standard Windows command-line tools. Your account needs permission to run batch files and PowerShell scripts and to write to your local application data and temporary folders. Automatic startup also needs write access to your Windows Startup folder.
 
-For a network check, choose a device that accepts ping requests. You can test your own PC without a network connection.
+For a network check, choose a device that accepts ping requests. You can test your own PC without a network connection. Closing apps is optional.
 
 ### Get the files
 
@@ -112,10 +112,22 @@ On **Failure response**, check each action you want to simulate or perform. **Dr
 | --- | --- |
 | **Dry run** | Logs the selected actions, even for apps that aren't running. Clear it to allow live actions. |
 | **Lock the workstation** | Requests a Windows lock as soon as the response starts. You must unlock the PC yourself. |
-| **Force-close selected apps** | This version includes no preset apps. |
+| **Force-close checked apps** | [Customize the list](#choose-which-apps-to-close) and check the executable names you want to close. Select **Uncheck all** to skip this action and keep the list. |
 | **Schedule a forced shutdown** | Starts the shutdown countdown and enables both timing fields on this tab. Clear it to skip shutdown and use the normal check interval throughout an outage. |
 
 The shutdown delay does **not** postpone locking or closing apps. Watchdog attempts those actions once when the response starts. In live mode it skips apps it cannot find and tries to close all matching processes it can access, without prompting you to save. A forced Windows shutdown can close **all** remaining apps, including those you left unchecked.
+
+### Choose which apps to close
+
+1. Open **Watchdog Settings.bat** → **Failure response**. Keep **Dry run** checked while you review your choices.
+2. Select **Add app** to pick a running process or type its exact file name, such as `Example.exe`. You can find it in **Task Manager** → **Details**. Use the file name alone, including `.exe`. Spaces are fine. Paths, wildcards, and command arguments aren't supported.
+3. You can also select **Browse** and choose one or more `.exe` files. Hold **Ctrl** to select several files. Watchdog saves only their names. New entries are checked. Adding an existing name again preserves its check mark.
+4. Check or uncheck individual entries. Select one row and choose **Edit** to change its name. Select one or more rows and choose **Remove** to take them off the list. You can leave the list empty or add as many apps as you need.
+5. Select **Save** and [apply your changes at the next start](#save-or-discard-changes). A dry-run failure logs each checked name in **Event history** even when that app isn't running.
+
+Watchdog matches names regardless of capitalization. **Every accessible instance with that name can close, even in another folder.** Choose only apps you recognize. Avoid Windows components and the terminal hosting Watchdog. Closing that terminal can trigger another failure response.
+
+The list starts empty. If Startup has an older launcher, [update Watchdog](#update-watchdog) before using the new list.
 
 ### Save or discard changes
 
@@ -174,7 +186,7 @@ To investigate an outage later, open **Watchdog Settings** → **Event history**
 ### Record outages without taking action
 
 1. Test the devices you want to track. Choose **Any monitored host reaches the threshold** to flag individual outages.
-2. On **Failure response**, keep **Dry run** checked. Clear **Lock the workstation** and **Schedule a forced shutdown** to keep simulated actions out of the log.
+2. On **Failure response**, keep **Dry run** checked. Select **Uncheck all** for apps. Clear **Lock the workstation** and **Schedule a forced shutdown** to keep simulated actions out of the log.
 3. Select **Save** and start monitoring with those settings. Use **Event history** to compare the first miss and the restored reply for each device.
 
 ### Enable live actions
@@ -182,8 +194,8 @@ To investigate an outage later, open **Watchdog Settings** → **Event history**
 1. Review a dry run first. Check that the chosen devices normally reply and that the timing tolerates brief interruptions. If monitoring is running, [stop it](#stop-monitoring) before saving live settings.
 2. Open **Watchdog Settings.bat** → **Failure response**. Choose any combination of actions or use one of these examples.
 
-   - **Lock only** — Check **Lock the workstation**. Clear **Schedule a forced shutdown**.
-   - **Shut down only** — Clear **Lock the workstation**. Review [shutdown and recovery](#shutdown-and-recovery), check **Schedule a forced shutdown**, and set a delay long enough for a recovery check.
+   - **Lock only** — Check **Lock the workstation**. Select **Uncheck all** for apps and clear **Schedule a forced shutdown**.
+   - **Shut down only** — Clear **Lock the workstation** and select **Uncheck all** for apps. Review [shutdown and recovery](#shutdown-and-recovery), check **Schedule a forced shutdown**, and set a delay long enough for a recovery check.
 
 3. Save your open work and review every selected action. Clear **Dry run**, select **Save**, and double-click **watchdog.bat**. Check **Event history** for a new `Monitoring started` line that says `live`.
 4. To return to simulation, check **Dry run**, select **Save**, and [apply the change at the next start](#save-or-discard-changes). Verify the new mode in the log.
@@ -240,7 +252,7 @@ There is no pause or stop button. Removing the Startup copy prevents the next au
 | Changes seem to be ignored. | Compare the latest start time and mode with when you saved. [Restart monitoring](#save-or-discard-changes). If Settings says Startup has a different copy, [update Watchdog](#update-watchdog). |
 | Monitoring doesn't start at sign-in, or the Startup copy couldn't be checked. | A manual run can succeed even when the Startup copy fails. Check `shell:startup` for `watchdog.bat` and confirm access to the folder. A missing warning alone doesn't prove the copy exists. |
 | No recent events appear. | **Test hosts** doesn't write monitoring history. Check the monitor window, select **Refresh**, and check access to the log folder. If the monitor failed to start, look for `watchdog-supervisor.log` there. |
-| Shutdown failed. | Check the mode, selected actions and Windows error code in **Event history**. Ask your administrator about permission errors. |
+| An app stayed open or shutdown failed. | Check the mode, selected actions, and errors in **Event history**. Compare the [checked app names](#choose-which-apps-to-close) with **Task Manager** → **Details**. Some apps run helpers under different names or restart themselves. Ask your administrator about permission errors. |
 | The monitor reopened or actions began while hosts were online. | Look for `Worker exited unexpectedly`. Closing the monitor can trigger a response. Leave the window minimized and use the [stop procedure](#stop-monitoring). |
 
 ### Check the program files
@@ -266,7 +278,7 @@ Yes. Use **Monitoring** → **Test hosts** in Settings. Continuous monitoring al
 
 **Can I use a different app or receive an email alert?**
 
-Watchdog reports events locally in the monitor and history. It has no email or push notification setting.
+You can [add your own apps](#choose-which-apps-to-close) under **Failure response**. Watchdog reports events locally in the monitor and history. It has no email or push notification setting.
 
 **Can I keep separate settings in two downloaded folders?**
 
@@ -280,7 +292,7 @@ To find your files, paste `%LOCALAPPDATA%\NetworkWatchdog` into File Explorer's 
 
 | File | Contents |
 | --- | --- |
-| `settings.json` | Saved host lists, rule, timing, mode, and actions. Use Settings to edit these. |
+| `settings.json` | Saved host lists, rule, timing, mode, actions, and executable names with their check marks. Use Settings to edit these. |
 | `appearance.txt` | The Settings window's appearance preference. |
 | `watchdog-events.log` and `watchdog-events.log.1` | Timestamped events, hostnames or IP addresses, action results, and errors. When the current log reaches 1 MiB, the next write moves it to `.1`, replacing the previous archive. |
 | `watchdog-supervisor.log` | Errors from the background process that starts and watches the monitor. |

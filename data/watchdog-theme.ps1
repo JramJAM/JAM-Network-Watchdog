@@ -55,7 +55,8 @@ function Set-ControlAppearance($control, $theme) {
             [WatchdogAppearance.NativeTheme]::Tint($theme.Panel,$theme.Text,65)
         }
     }
-    if ($control -is [Windows.Forms.TextBoxBase] -or $control -is [Windows.Forms.UpDownBase] -or $control -is [Windows.Forms.ComboBox]) {
+    if ($control -is [Windows.Forms.TextBoxBase] -or $control -is [Windows.Forms.UpDownBase] -or
+        $control -is [Windows.Forms.ComboBox] -or $control -is [Windows.Forms.ListView]) {
         $control.BackColor = $theme.Input
         if ($theme.Contrast) { $control.ForeColor = [Drawing.SystemColors]::WindowText }
     }

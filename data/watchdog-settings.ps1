@@ -158,16 +158,30 @@ foreach ($field in $watchdogNumbers) {
 }
 
 $dryRun = Add-CheckBox $response 'Dry run' 16 14
-$null = Add-Label $response 'Log and simulate the selected actions without locking Windows, closing apps, or changing a pending shutdown.' 36 42 540 50
-$null = Add-Label $response 'When Watchdog detects a failure or its worker closes unexpectedly' 16 105 568 27
-$lock = Add-CheckBox $response 'Lock the workstation' 16 138
-$null = Add-Label $response 'Force-close selected apps' 16 178 568 24
-$appBoxes = @{}
-$appY = 203
-foreach ($key in $watchdogApps.Keys) {
-    $appBoxes[$key] = Add-CheckBox $response $watchdogApps[$key].Label 32 $appY
-    $appY += 27
+$null = Add-Label $response 'Log the selected actions without performing them.' 36 42 540 25
+$null = Add-Label $response 'When Watchdog detects a failure or its worker closes unexpectedly' 16 72 568 24
+$lock = Add-CheckBox $response 'Lock the workstation' 16 95
+$null = Add-Label $response 'Force-close checked apps (all matching instances)' 16 135 435 24
+$appList = [Windows.Forms.ListView]@{
+    Location = [Drawing.Point]::new(16, 161)
+    Size = [Drawing.Size]::new(435, 153)
+    AccessibleName = 'Apps to force-close'
+    View = 'Details'
+    HeaderStyle = 'None'
+    CheckBoxes = $true
+    FullRowSelect = $true
+    HideSelection = $false
+    ShowItemToolTips = $true
 }
+[void]$appList.Columns.Add('Executable', -2)
+$response.Controls.Add($appList)
+$addApp = Add-Button $response 'Add app...' 464 134 120
+$browseApps = Add-Button $response 'Browse...' 464 171 120
+$editApp = Add-Button $response 'Edit...' 464 208 120
+$removeApp = Add-Button $response 'Remove' 464 245 120
+$uncheckApps = Add-Button $response 'Uncheck all' 464 282 120
+$modeTip.SetToolTip($addApp, 'Type an .exe name or choose a running process.')
+$modeTip.SetToolTip($browseApps, 'Add one or more .exe files by name.')
 $shutdown = Add-CheckBox $response 'Schedule a forced shutdown' 16 327
 
 $null = Add-Label $history 'Latest events from monitoring, failure responses, and recovery.' 16 15 568 27
@@ -198,6 +212,141 @@ function Update-ShutdownControls {
     $inputs.COUNTDOWN_INTERVAL.Enabled = $shutdown.Checked
     $inputs.SHUTDOWN_DELAY_MINUTES.Enabled = $shutdown.Checked
 }
+function Update-AppControls {
+    $editApp.Enabled = $appList.SelectedItems.Count -eq 1
+    $removeApp.Enabled = $appList.SelectedItems.Count -gt 0
+    $uncheckApps.Enabled = $appList.Items.Count -gt 0
+    $appList.Columns[0].Width = -2
+}
+function Add-AppItem([string]$Image, [bool]$Enabled) {
+    $item = [Windows.Forms.ListViewItem]::new($Image)
+    $item.Checked = $Enabled
+    $item.ToolTipText = $Image
+    [void]$appList.Items.Add($item)
+    return $item
+}
+function Get-AppEntries {
+    foreach ($item in $appList.Items) {
+        [ordered]@{ Image = $item.Text; Enabled = $item.Checked }
+    }
+}
+function Find-AppItem([string]$Image) {
+    foreach ($item in $appList.Items) {
+        if ([string]::Equals($item.Text, $Image, [StringComparison]::OrdinalIgnoreCase)) { return $item }
+    }
+}
+function Select-AppItem($item) {
+    $appList.SelectedItems.Clear()
+    $item.Selected = $true
+    $item.Focused = $true
+    $item.EnsureVisible()
+    [void]$appList.Focus()
+    Update-AppControls
+}
+function Show-AppEditor($item) {
+    $dialog = [Windows.Forms.Form]@{
+        Text = $(if ($item) { 'Edit app' } else { 'Add app' })
+        StartPosition = 'CenterParent'
+        FormBorderStyle = 'FixedDialog'
+        MaximizeBox = $false
+        MinimizeBox = $false
+        ClientSize = [Drawing.Size]::new(460, 175)
+        Font = $form.Font
+    }
+    try {
+        $null = Add-Label $dialog 'Type an .exe file name or choose a running process.' 16 15 428 24
+        $nameBox = [Windows.Forms.ComboBox]@{
+            Location = [Drawing.Point]::new(16, 42)
+            Size = [Drawing.Size]::new(428, 27)
+            AccessibleName = 'Executable file name'
+            DropDownStyle = 'DropDown'
+            AutoCompleteMode = 'Suggest'
+            AutoCompleteSource = 'ListItems'
+        }
+        $dialog.Controls.Add($nameBox)
+        $running = foreach ($process in (Get-Process -ErrorAction SilentlyContinue)) {
+            try {
+                if ($process.Id -gt 4 -and $process.ProcessName) { $process.ProcessName + '.exe' }
+            } finally { $process.Dispose() }
+        }
+        $nameBox.Items.AddRange([object[]]@($running | Sort-Object -Unique))
+        if ($item) { $nameBox.Text = $item.Text }
+        $hint = Add-Label $dialog 'Use the name from Task Manager > Details, for example notepad.exe.' 16 77 428 42
+        $confirm = Add-Button $dialog $(if ($item) { 'Apply' } else { 'Add' }) 254 127 90
+        $cancel = Add-Button $dialog 'Cancel' 354 127 90
+        $cancel.DialogResult = 'Cancel'
+        $dialog.AcceptButton = $confirm
+        $dialog.CancelButton = $cancel
+        $confirm.Add_Click({
+            $image = $nameBox.Text.Trim()
+            $existing = Find-AppItem $image
+            if (!(Test-WatchdogImage $image)) {
+                $hint.Text = 'Enter just the .exe file name, without a path, wildcards or arguments.'
+            } elseif ($existing -and $existing -ne $item) {
+                $hint.Text = 'This app is already listed. Check its box to enable it.'
+            } else {
+                $dialog.DialogResult = 'OK'
+            }
+        })
+        $dialog.Add_Load({ $script:appearanceKey = ''; Update-WindowsAppearance })
+        if ($dialog.ShowDialog($form) -eq 'OK') {
+            $image = $nameBox.Text.Trim()
+            if ($item) {
+                $item.Text = $image
+                $item.ToolTipText = $image
+            } else {
+                $item = Add-AppItem $image $true
+            }
+            Select-AppItem $item
+            $status.Text = 'App list changed. Click Save to apply it.'
+        }
+    } finally { $dialog.Dispose() }
+}
+function Add-AppFiles([string[]]$names) {
+    foreach ($image in $names) {
+        if (!(Test-WatchdogImage $image)) {
+            $status.Text = 'Choose only .exe files. No apps were added.'
+            return
+        }
+    }
+    $added = 0
+    foreach ($image in $names) {
+        $item = Find-AppItem $image
+        if (!$item) {
+            $item = Add-AppItem $image $true
+            $added++
+        }
+    }
+    if ($item) { Select-AppItem $item }
+    $status.Text = "Added $added of $($names.Count). Existing entries kept their check marks. Click Save to apply."
+}
+$appList.Add_SelectedIndexChanged({ Update-AppControls })
+$appList.Add_ItemCheck({
+    if ($appList.Focused) { $status.Text = 'App selection changed. Click Save to apply it.' }
+})
+$addApp.Add_Click({ Show-AppEditor $null })
+$editApp.Add_Click({ Show-AppEditor $appList.SelectedItems[0] })
+$browseApps.Add_Click({
+    $picker = [Windows.Forms.OpenFileDialog]@{
+        Title = 'Add apps by file name'
+        Filter = 'Applications (*.exe)|*.exe'
+        Multiselect = $true
+        RestoreDirectory = $true
+    }
+    try {
+        if ($picker.ShowDialog($form) -eq 'OK') { Add-AppFiles $picker.SafeFileNames }
+    } finally { $picker.Dispose() }
+})
+$removeApp.Add_Click({
+    foreach ($item in @($appList.SelectedItems)) { $item.Remove() }
+    Update-AppControls
+    $status.Text = 'App list changed. Click Save to apply it.'
+})
+$uncheckApps.Add_Click({
+    foreach ($item in $appList.Items) { $item.Checked = $false }
+    $status.Text = 'No apps checked. Click Save to apply this selection.'
+})
+
 function Set-FormValues($values) {
     $hostBox.Lines = [string[]]($values.TARGETS -split ' ')
     $ruleBox.SelectedIndex = [Array]::IndexOf($ruleKeys, $values.FAILURE_RULE)
@@ -205,9 +354,14 @@ function Set-FormValues($values) {
     $dryRun.Checked = $values.DRY_RUN
     $lock.Checked = $values.LOCK_WORKSTATION
     $shutdown.Checked = $values.SCHEDULE_SHUTDOWN
-    foreach ($key in $appBoxes.Keys) {
-        $appBoxes[$key].Checked = $key -in $values.CLOSE_APPS
-    }
+    $appList.BeginUpdate()
+    try {
+        $appList.Items.Clear()
+        foreach ($app in $values.CLOSE_APPS) {
+            $null = Add-AppItem $app.Image $app.Enabled
+        }
+    } finally { $appList.EndUpdate() }
+    Update-AppControls
     foreach ($field in $watchdogNumbers) {
         $inputs[$field.Key].Value = $values[$field.Key]
     }
@@ -260,13 +414,13 @@ $save.Add_Click({
             DRY_RUN = $dryRun.Checked
             LOCK_WORKSTATION = $lock.Checked
             SCHEDULE_SHUTDOWN = $shutdown.Checked
-            CLOSE_APPS = @($watchdogApps.Keys | Where-Object { $appBoxes[$_].Checked })
+            CLOSE_APPS = @(Get-AppEntries)
         }
         foreach ($field in $watchdogNumbers) {
             $values[$field.Key] = $inputs[$field.Key].Value
         }
         $validated = ConvertTo-WatchdogSettings $values
-        Write-SettingsFile $settingsPath ($validated | ConvertTo-Json)
+        Write-SettingsFile $settingsPath ($validated | ConvertTo-Json -Depth 4)
         $status.Text = 'Saved. Changes take effect the next time the updated Watchdog starts.'
     } catch {
         Show-SettingsError $_.Exception.Message

@@ -77,7 +77,7 @@ $ErrorActionPreference = 'Stop'
 $watchdogDirectory = Join-Path $env:LOCALAPPDATA 'NetworkWatchdog'
 $settingsPath = Join-Path $watchdogDirectory 'settings.json'
 $eventPath = Join-Path $watchdogDirectory 'watchdog-events.log'
-$watchdogApps = [ordered]@{}
+$legacyAppsPath = Join-Path $watchdogDirectory 'legacy-apps.json'
 $failureRules = [ordered]@{
     Any = 'Any monitored host reaches the threshold'
     All = 'All monitored hosts reach the threshold'
@@ -123,6 +123,43 @@ function ConvertTo-WatchdogHosts([string]$Text) {
     return $names
 }
 
+function Test-WatchdogImage($Name) {
+    return $Name -is [string] -and $Name.Length -le 255 -and
+        $Name.EndsWith('.exe', [StringComparison]::OrdinalIgnoreCase) -and
+        $Name.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -lt 0 -and
+        $Name.TrimStart().Length -eq $Name.Length -and $Name.Substring(0, $Name.Length - 4) -match '[^.\s]'
+}
+
+function ConvertTo-WatchdogApps($Apps) {
+    if ($Apps -isnot [array]) { throw 'The apps to close must be a list.' }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    # Old settings stored group IDs. Only a local file can supply the image names.
+    if ($Apps.Count -and $Apps[0] -is [string]) {
+        $groups = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($legacyAppsPath)) -ErrorAction Stop
+        if ($groups -isnot [pscustomobject]) { throw 'Invalid local app groups.' }
+        foreach ($key in $Apps) {
+            if ($key -isnot [string] -or $key -cnotin $groups.PSObject.Properties.Name -or !$seen.Add($key)) {
+                throw 'The saved app selections contain an unknown or repeated entry.'
+            }
+        }
+        $selected = $Apps
+        $Apps = @(foreach ($group in $groups.PSObject.Properties) {
+            if ($group.Value -isnot [array] -or !$group.Value.Count) { throw 'Invalid local app group.' }
+            foreach ($image in $group.Value) {
+                [ordered]@{ Image = $image; Enabled = $group.Name -cin $selected }
+            }
+        })
+        $seen.Clear()
+    }
+    foreach ($app in $Apps) {
+        if (!(Test-WatchdogImage $app.Image) -or $app.Enabled -isnot [bool]) {
+            throw 'Each app needs a valid .exe file name and a checked or unchecked state.'
+        }
+        if (!$seen.Add($app.Image)) { throw 'Each .exe file name can appear only once.' }
+        [ordered]@{ Image = $app.Image; Enabled = $app.Enabled }
+    }
+}
+
 function ConvertTo-WatchdogSettings([Collections.IDictionary]$Values) {
     $result = [ordered]@{}
     $names = @(ConvertTo-WatchdogHosts $Values.TARGETS)
@@ -156,24 +193,25 @@ function ConvertTo-WatchdogSettings([Collections.IDictionary]$Values) {
     foreach ($key in 'DRY_RUN', 'LOCK_WORKSTATION', 'SCHEDULE_SHUTDOWN') {
         if ($result[$key] -isnot [bool]) { throw "$key must be true or false." }
     }
-    if ($result.CLOSE_APPS -isnot [array]) { throw 'The selected apps must be a list.' }
-    $selected = @{}
-    foreach ($app in $result.CLOSE_APPS) {
-        if ([string]$app -cnotin $watchdogApps.Keys -or $selected.ContainsKey($app)) {
-            throw 'The selected apps contain an unknown or repeated entry.'
-        }
-        $selected[$app] = $true
-    }
+    $result.CLOSE_APPS = @(ConvertTo-WatchdogApps $result.CLOSE_APPS)
     return $result
 }
 
 function Read-WatchdogSettings {
+    $script:missingAppGroups = $false
     if (-not [IO.File]::Exists($settingsPath)) { return ConvertTo-WatchdogSettings $watchdogDefaults }
     $document = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($settingsPath)) -ErrorAction Stop
     if ($document -isnot [pscustomobject]) { throw 'The settings file must contain a JSON object.' }
     $values = [ordered]@{}
     foreach ($property in $document.PSObject.Properties) {
         $values[$property.Name] = $property.Value
+    }
+    # Keep the saved hosts on older installations that lack a local group map.
+    if ($values.CLOSE_APPS -is [array] -and $values.CLOSE_APPS[0] -is [string] -and
+        ![IO.File]::Exists($legacyAppsPath)) {
+        $script:missingAppGroups = $true
+        $values.CLOSE_APPS = @()
+        $values.DRY_RUN = $true
     }
     return ConvertTo-WatchdogSettings $values
 }
@@ -240,6 +278,15 @@ function Get-WatchdogCheck($Settings, [hashtable]$Failures, [string[]]$Names, [s
     }
 }
 
+function Get-WatchdogAppMatches($Processes, [string[]]$Images, [int[]]$WatchdogIds) {
+    # Match a single snapshot literally, including names containing brackets.
+    $targets = [Collections.Generic.HashSet[string]]::new($Images, [StringComparer]::OrdinalIgnoreCase)
+    foreach ($process in $Processes) {
+        if ($process.Id -le 4 -or $process.Id -in $WatchdogIds) { continue }
+        if ($targets.Contains($process.ProcessName + '.exe')) { $process }
+    }
+}
+
 function Invoke-WatchdogResponse($Settings) {
     if ($Settings.LOCK_WORKSTATION) {
         if ($Settings.DRY_RUN) {
@@ -250,23 +297,34 @@ function Invoke-WatchdogResponse($Settings) {
             Write-WatchdogEvent 'Requested workstation lock.'
         }
     }
-    foreach ($app in $Settings.CLOSE_APPS) {
-        $entry = $watchdogApps[$app]
+    # A running worker may still have the previous version's IDs in state.xml.
+    $images = foreach ($app in (ConvertTo-WatchdogApps @($Settings.CLOSE_APPS))) {
+        if (!$app.Enabled) { continue }
         if ($Settings.DRY_RUN) {
-            Write-WatchdogEvent ('Dry run: would force-close {0}.' -f $entry.Label)
-            continue
+            Write-WatchdogEvent ('Dry run: would force-close {0}.' -f $app.Image)
+        } elseif (!$env:WATCHDOG_SUPERVISOR_PID -and $app.Image -eq 'powershell.exe') {
+            Write-WatchdogEvent 'Skipped powershell.exe because this older supervisor has no recorded process ID.'
+        } else {
+            $app.Image
         }
-        foreach ($image in $entry.Images) {
-            if (-not (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($image)) -ErrorAction SilentlyContinue)) {
-                continue
-            }
-            $exitCode = Invoke-WatchdogCommand taskkill.exe ('/IM "{0}" /F' -f $image)
-            if ($exitCode -eq 0) {
-                Write-WatchdogEvent "Force-closed $image."
-            } else {
-                Write-WatchdogEvent "Could not close $image (Windows code $exitCode)."
+    }
+    if ($Settings.DRY_RUN -or !$images) { return }
+
+    $watchdogIds = @($PID, $workerProcess.Id, [int]$env:WATCHDOG_SUPERVISOR_PID)
+    $snapshot = Get-Process -ErrorAction SilentlyContinue
+    try {
+        foreach ($process in (Get-WatchdogAppMatches $snapshot $images $watchdogIds)) {
+            $image = $process.ProcessName + '.exe'
+            if ($workerProcess.HasExited) { exit 1 }
+            try {
+                Stop-Process -InputObject $process -Force -ErrorAction Stop
+                Write-WatchdogEvent "Force-closed $image (PID $($process.Id))."
+            } catch {
+                Write-WatchdogEvent "Could not close $image (PID $($process.Id)). $($_.Exception.Message)"
             }
         }
+    } finally {
+        foreach ($process in $snapshot) { $process.Dispose() }
     }
 }
 
@@ -281,6 +339,9 @@ function Invoke-WatchdogCommand([string]$FileName, [string]$Arguments) {
 function Initialize-WatchdogWorker([string]$Mode) {
     try {
         $settings = Read-WatchdogSettings
+        if ($script:missingAppGroups) {
+            Write-WatchdogEvent 'Older app groups unavailable. Running in dry run. Choose apps again in Settings.'
+        }
     } catch {
         $settings = ConvertTo-WatchdogSettings $watchdogDefaults
         $settings.DRY_RUN = $true
@@ -458,6 +519,7 @@ try {
     $cmdPath = Join-Path $env:SystemRoot 'System32\cmd.exe'
     $env:WATCHDOG_LAUNCHER = $WatchdogPath
     $env:WATCHDOG_RUNTIME = $PSCommandPath
+    $env:WATCHDOG_SUPERVISOR_PID = [string]$PID
 
     while ([NetworkWatchdog.Session]::GetSystemMetrics($sessionEndingMetric) -eq 0) {
         if (-not (Test-Path -LiteralPath $WatchdogPath -PathType Leaf)) {
