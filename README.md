@@ -1,98 +1,109 @@
 # JAM Watchdog
 
-JAM Watchdog checks network hosts from Windows. You choose how many consecutive
-misses count as a failure and whether the rule applies to any host, all hosts
-or a required subset. **Dry run** records the actions Watchdog would take.
-Live responses can lock Windows, force-close selected apps and schedule a
-forced shutdown.
+JAM Watchdog checks whether devices on your network respond to pings from
+your Windows 11 PC. You choose how many missed replies count as a failure
+and what happens next.
 
-The private source repository is [JramJAM/JAM-Watchdog](https://github.com/JramJAM/JAM-Watchdog).
-Use the `main` branch on both computers.
+> [!WARNING]
+> **Open `Watchdog Settings.bat` before running `watchdog.bat`.** Check that
+> **Dry run** is on. In live mode, Watchdog can lock your PC, force-close
+> apps, and shut down Windows. You could lose unsaved work.
 
-## Set up another Windows computer
+## Set up a dry run
 
-Use Windows 11 with Windows PowerShell 5.1 (`powershell.exe`), .NET Framework,
-Windows Forms and the built-in Windows command-line tools. The settings editor
-compiles its C# controls in memory with `Add-Type`. There is no separate build,
-package restore, dependency manifest or lockfile.
+Extract the entire download. Keep both `.bat` files and the `Support` folder
+together. Watchdog uses Windows PowerShell 5.1 and .NET Framework.
 
-For development, install Git for Windows, GitHub CLI and Codex. In PowerShell,
-from the parent folder where you want to keep the project, run the following
-once. Skip login if `gh auth status` already shows the authorized account.
+1. Double-click **Watchdog Settings.bat**. On **Failure response**, check
+   **Dry run** to log the selected actions without carrying them out.
+2. On **Monitoring**, enter one hostname or IP address per line under
+   **Monitored hosts**. Replace `127.0.0.1` with the address of a device
+   you want to check. The default address only tests your own PC.
+3. Select **Test hosts**. This checks each address once without starting
+   monitoring. If a device doesn't reply, check the address and whether
+   the device or its firewall blocks ping.
+4. Choose a [failure rule](#choose-a-failure-rule) and set **Consecutive
+   misses per host**. Leave **Dry run** checked and select **Save**.
 
-```powershell
-gh auth login --hostname github.com --git-protocol https --web
-gh auth setup-git --hostname github.com
-git clone https://github.com/JramJAM/JAM-Watchdog.git "JAM Watchdog"
-Set-Location -LiteralPath ".\JAM Watchdog"
-```
+Dry run is the default on a new PC. Saved settings can enable live mode. If you select
+**Restore defaults**, check **Dry run** again before saving.
 
-Open the cloned folder in Codex. Ask for the next development task as usual.
-On its first task, Codex configures the local Git identity, fast-forward policy
-and the [pre-push check](Support/.githooks/pre-push) according to [AGENTS.md](AGENTS.md).
-Git keeps these settings local to each clone. The check uses GitHub CLI to
-verify the destination, original repository ID and private visibility on every
-push. It blocks the push if GitHub cannot confirm them.
+## Start monitoring
 
-## Configure and run
+**Even in dry run**, starting Watchdog adds `watchdog.bat` to your Windows
+Startup folder so it runs when you sign in. If Settings warns that Startup
+has a different copy, [update that copy first](#stop-monitoring-or-update-watchdog).
 
-Keep the `Support` folder next to both batch launchers. The settings editor
-loads its scripts and theme helper from there and reads the configuration
-definitions from the top-level `watchdog.bat`.
+1. Double-click **watchdog.bat**. Leave the **Network Watchdog** window
+   minimized. **Closing it can trigger the failure response immediately**,
+   even if every host is online.
+2. In **Watchdog Settings**, open **Event history** and select **Refresh**.
+   Find the latest `Monitoring started` entry. Check that it says `dry run`
+   and lists the devices you chose.
+3. Close **Watchdog Settings** when you're done. Monitoring continues.
 
-1. Open **Watchdog Settings.bat**. Enter one hostname or IP address per line.
-   Use **Test hosts** to check reachability. A device or firewall can block
-   ping even if the device is online.
-2. Review **Failure response** and leave **Dry run** selected while testing.
-   Choose the response, save, and start Watchdog for the settings to take effect.
-   A new profile uses `127.0.0.1` and dry run. Existing local settings take
-   precedence. Check the box before running on an existing PC.
-3. Run **watchdog.bat** when ready to enable monitoring. It installs a copy
-   of itself in the current user's Startup folder if missing. It leaves any
-   existing copy there untouched. Check **Event history** in the settings editor.
+## Choose a failure rule
 
-**Live mode can cause unsaved work to be lost.** Closing the worker unexpectedly
-can trigger the configured failure response. With shutdown enabled, a live
-start can also cancel a pending Windows shutdown. Use the smoke test below
-for development without starting the monitor.
+Each host has its own count of consecutive misses. A reply resets that
+host's count. The default threshold is **5 misses**.
 
-## What syncs
-
-Before editing, Codex checks the working tree, fetches GitHub changes and
-fast-forwards when safe. After validation it commits completed changes, pushes
-the reviewed branch and verifies the remote commit. When switching PCs, wait
-for the first task to report a successful push. Offline commits stay on their
-original computer until Codex can retry them on a later task there. If the
-branches diverge, Codex preserves both versions and reports the conflict.
-
-This workflow runs during Codex development tasks. There is no background sync.
-Opening the folder alone, editing files outside Codex or running Watchdog does
-not transfer changes. Uncommitted edits and local Git credentials stay on the
-computer where they were created.
-
-Each Windows profile keeps its own data under `%LOCALAPPDATA%\NetworkWatchdog`.
-
-| Local files | Purpose |
+| Failure rule | What clears the failure |
 | --- | --- |
-| `settings.json` | Host lists, rules, timing and actions |
-| `appearance.txt` | Existing appearance preference |
-| `watchdog-events.log`, `watchdog-events.log.1`, `watchdog-supervisor.log` | Event history and diagnostics |
-| `watchdog-cmd-runtime.ps1` | Runtime extracted from the batch launcher |
+| Any monitored host reaches the threshold | All monitored hosts reply in the same check. |
+| All monitored hosts reach the threshold | All monitored hosts reply in the same check. |
+| Any required host reaches the threshold | All required hosts reply in the same check. |
 
-Worker state under `%TEMP%\NetworkWatchdog-*` and the Windows Startup copy
-also stay local. Configure each PC separately. A Git update does not replace a
-running monitor or refresh an older Startup copy. The settings editor warns
-when the Startup copy differs. Review that copy in `shell:startup` before
-deciding whether to update it.
+To watch a router and a printer but act only if the router stops replying,
+list both under **Monitored hosts**. Choose **Any required host reaches the
+threshold** and enter just the router's address under **Required hosts**.
 
-## Development check
+By default, Watchdog waits 5 seconds before the first check, pauses 5 seconds
+between hosts, and waits 60 seconds after each round.
 
-Run this command from the repository root on a Windows desktop.
+## Turn on live actions
 
-```powershell
-powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\Support\tests\Smoke.ps1
-```
+On **Failure response**, clear any actions you don't want. A new configuration
+starts with locking and shutdown selected and an empty app list.
 
-The check parses the scripts and embedded supervisor, loads the Windows theme
-helper, and exercises the settings reader with isolated data. It does not
-start the monitor or change Startup or your saved settings.
+- **Lock the workstation** locks Windows as soon as Watchdog detects a failure.
+- **Force-close selected apps** closes apps immediately without asking you
+  to save. No apps are included in this version.
+- **Schedule a forced shutdown** starts a countdown. The default delay is
+  240 minutes (4 hours). **A delay of 0 means immediate shutdown.** During
+  the countdown, the default pause between checks is 10 seconds.
+
+When the hosts recover, Watchdog tries to cancel the pending shutdown.
+You'll need to unlock Windows and reopen any closed apps yourself. Starting
+Watchdog in live mode with shutdown enabled can also cancel a Windows
+shutdown scheduled by another program.
+
+When you're ready, clear **Dry run** and select **Save**. **Saved changes
+take effect the next time monitoring starts.** Save your work, sign out of
+Windows, and sign back in. Check **Event history** for a new
+`Monitoring started` entry that says `live`.
+
+## Stop monitoring or update Watchdog
+
+1. Save your work. Leave the **Network Watchdog** window open.
+2. Press **Windows + R**, enter `shell:startup`, and press **Enter**.
+3. Move `watchdog.bat` out of the Startup folder to prevent
+   automatic starts. Sign out of Windows normally to end the session.
+4. Sign back in. Watchdog will stay off until you run **watchdog.bat** again.
+
+**To update**, follow the steps above first. Watchdog won't replace an
+existing Startup copy. Extract the new version, open **Watchdog Settings.bat**
+from the new folder, check **Dry run**, and select **Save**. Run the new
+**watchdog.bat** to start monitoring and create a fresh Startup copy.
+
+## Troubleshooting
+
+- **Settings won't open.** Check that you extracted the entire folder.
+  You can [check the program files](Support/tests/README.md) without
+  starting the monitor.
+- **Saved changes haven't taken effect.** Starting a second copy won't
+  reload the running monitor. If Settings warns that Startup has a different
+  copy, follow the update steps above. Otherwise, sign out and back in.
+- **You need to review an incident.** Select **Event history** > **Refresh**
+  to see up to 250 recent events. Watchdog stores your settings and logs
+  in `%LOCALAPPDATA%\NetworkWatchdog`. Remove hostnames and IP addresses
+  before sharing logs or screenshots.
