@@ -8,7 +8,7 @@ Apply this workflow on every computer without asking for routine confirmation.
 Always keep `README.md` in the repository root so GitHub displays it on the
 project page. Keep both batch launchers and repository-wide Git and Codex
 files there as well. Put supporting code, additional documentation, tests
-and hooks under `Support/`.
+and hooks under `data/`.
 
 ## Before each development task
 
@@ -21,9 +21,9 @@ and hooks under `Support/`.
    `gh api --hostname github.com repos/JramJAM/JAM-Watchdog` to confirm the
    personal owner, repository ID (removed from this historical snapshot) and private visibility.
    Never change visibility, bypass checks or send work to a substitute repository.
-3. Review `Support/.githooks/pre-push`. On a new clone or after updating from
-   the old `.githooks` location, enable the project hook with
-   `git config --local core.hooksPath Support/.githooks`. Preserve custom hooks.
+3. Review `data/.githooks/pre-push`. On a new clone or after moving
+   the project hooks, enable the current path with
+   `git config --local core.hooksPath data/.githooks`. Preserve custom hooks.
    Recheck the path after a fast-forward and before pushing.
    Set `git config --local pull.ff only` and `git config --local push.default simple`.
    Use the owner's GitHub login and GitHub-provided noreply address for local
@@ -50,8 +50,8 @@ and hooks under `Support/`.
   Update ignore rules as needed. Review every outgoing commit, including older
   commits awaiting a retry. If history contains sensitive information, stop
   before pushing and explain the remediation without revealing the data.
-- Validate each logical milestone. Run `Support/tests/Smoke.ps1` as described
-  in the root `README.md` and add task-specific checks. Use isolated data and dry run.
+- Validate each logical milestone. Run `data/tests/Smoke.ps1` as described
+  in `data/tests/README.md` and add task-specific checks. Use isolated data and dry run.
   Do not install a Startup copy, disrupt monitoring, lock the workstation,
   terminate applications or schedule a real shutdown as part of testing.
   Delete temporary test files and directories immediately, even on failure or

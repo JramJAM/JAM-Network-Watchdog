@@ -11,7 +11,7 @@ and what happens next.
 
 ## Set up a dry run
 
-Extract the entire download. Keep both `.bat` files and the `Support` folder
+Extract the entire download. Keep both `.bat` files and the `data` folder
 together. Watchdog uses Windows PowerShell 5.1 and .NET Framework.
 
 1. Double-click **Watchdog Settings.bat**. On **Failure response**, check
@@ -98,7 +98,7 @@ from the new folder, check **Dry run**, and select **Save**. Run the new
 ## Troubleshooting
 
 - **Settings won't open.** Check that you extracted the entire folder.
-  You can [check the program files](Support/tests/README.md) without
+  You can [check the program files](data/tests/README.md) without
   starting the monitor.
 - **Saved changes haven't taken effect.** Starting a second copy won't
   reload the running monitor. If Settings warns that Startup has a different
