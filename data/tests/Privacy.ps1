@@ -13,6 +13,8 @@ $savedGit = @(Get-ChildItem Env:GIT_*)
 $token = [guid]::NewGuid().ToString('N')
 $target = "node-$token.test"
 $image = "fixture-$token.exe"
+$groupName = "Group$token"
+$lan = 192, 168, 42, 99 -join '.'
 
 function Invoke-FixtureGit {
     $output = & git -C $repo @args
@@ -27,8 +29,15 @@ function Assert-PrivacyCheck([string]$Case, [bool]$Allow, [string]$Range) {
     $ErrorActionPreference = 'Continue'
     $output = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $guard @extra 2>&1
     $code = $LASTEXITCODE
-    if (($output -join "`n") -match $token) { throw "Guard revealed a private value ($Case)." }
+    $message = $output -join "`n"
+    if ($message.Contains($token) -or $message.Contains($lan)) { throw "Guard revealed a private value ($Case)." }
     if (($code -eq 0) -ne $Allow) { throw "Unexpected guard result ($Case, exit $code)." }
+}
+
+function Assert-BlockedDocumentation([string]$Case, [string]$Text) {
+    [IO.File]::WriteAllText($docs, $Text)
+    Invoke-FixtureGit add -- README.md
+    Assert-PrivacyCheck $Case $false
 }
 
 if (Test-Path -LiteralPath $sandbox) { throw 'Privacy test directory already exists.' }
@@ -44,17 +53,18 @@ try {
         REQUIRED_HOSTS = $target
         CLOSE_APPS = @(@{ Image = $image; Enabled = $true })
     } | ConvertTo-Json -Depth 4
-    [IO.File]::WriteAllText((Join-Path $profileDir.FullName 'settings.json'), $settings)
+    $settingsFile = Join-Path $profileDir.FullName 'settings.json'
+    [IO.File]::WriteAllText($settingsFile, $settings)
     $groupImage = "older-$token.exe"
-    $groups = @{ SampleGroup = @($groupImage) } | ConvertTo-Json
+    $groups = @{ $groupName = @($groupImage) } | ConvertTo-Json
     [IO.File]::WriteAllText((Join-Path $profileDir.FullName 'legacy-apps.json'), $groups)
 
     $empty = [IO.Directory]::CreateDirectory((Join-Path $sandbox 'empty'))
     [void][IO.Directory]::CreateDirectory((Join-Path $repo 'data\tests'))
     Invoke-FixtureGit init -q "--template=$($empty.FullName)"
     Invoke-FixtureGit config --local core.hooksPath $empty.FullName
-    Invoke-FixtureGit config --local user.name 'Privacy Test'
-    Invoke-FixtureGit config --local user.email 'fixture@example.invalid'
+    Invoke-FixtureGit config --local user.name 'JramJAM'
+    Invoke-FixtureGit config --local user.email '49222146+JramJAM@users.noreply.github.com'
     $batch = Join-Path $repo 'JAM Network Watchdog.bat'
     $docs = Join-Path $repo 'README.md'
     $test = Join-Path $repo 'data\tests\Fixture.ps1'
@@ -72,6 +82,11 @@ try {
         Invoke-FixtureGit commit -qm 'Add clean documentation'
         $base = Invoke-FixtureGit rev-parse HEAD
         Assert-PrivacyCheck 'clean range' $true "$start..$base"
+
+        Invoke-FixtureGit commit --allow-empty "--author=JramJAM <author-$token@example.invalid>" -qm 'Clean message'
+        $badAuthor = Invoke-FixtureGit rev-parse HEAD
+        Assert-PrivacyCheck 'private author email with clean message' $false "$base..$badAuthor"
+        $base = $badAuthor
 
         Copy-Item -LiteralPath $batch -Destination (Join-Path $repo 'watchdog.bat')
         Invoke-FixtureGit add -- watchdog.bat
@@ -99,6 +114,18 @@ try {
         $messageCommit = Invoke-FixtureGit rev-parse HEAD
         Assert-PrivacyCheck 'host in message' $false "$end..$messageCommit"
 
+        Assert-BlockedDocumentation 'host inside a longer name' "prefix_$target"
+        Assert-BlockedDocumentation 'saved process without extension' ([IO.Path]::GetFileNameWithoutExtension($image))
+        Assert-BlockedDocumentation 'older group identifier' $groupName
+        Assert-BlockedDocumentation 'synthetic credential' ('gh' + 'p_' + $token + 'abcd')
+        Assert-BlockedDocumentation 'private network address' $lan
+        [IO.File]::WriteAllBytes($docs, [byte[]](65, 0, 66))
+        Invoke-FixtureGit add -- README.md
+        Assert-PrivacyCheck 'binary data in text file' $false
+        [IO.File]::WriteAllText($docs, 'Fixture documentation')
+        Invoke-FixtureGit add -- README.md
+        Assert-PrivacyCheck 'restored documentation' $true
+
         [IO.File]::WriteAllText($test, "# $image")
         Invoke-FixtureGit add -- data/tests/Fixture.ps1
         Assert-PrivacyCheck 'process in test' $false
@@ -110,7 +137,16 @@ try {
         Invoke-FixtureGit add -f -- settings.json
         Assert-PrivacyCheck 'force-added settings' $false
         Invoke-FixtureGit rm -q --cached -- settings.json
+        [IO.File]::WriteAllText((Join-Path $repo '.env'), 'EXAMPLE=one')
+        Invoke-FixtureGit add -f -- .env
+        Assert-PrivacyCheck 'force-added environment file' $false
+        Invoke-FixtureGit rm -q --cached -- .env
         Assert-PrivacyCheck 'clean index after removals' $true
+
+        [IO.File]::WriteAllText($settingsFile, ('{"broken":"' + $token + '" ]'))
+        Assert-PrivacyCheck 'malformed local settings' $false
+        [IO.File]::WriteAllText($settingsFile, $settings)
+        Assert-PrivacyCheck 'valid local settings restored' $true
 
         $unsafe = $clean.Replace('CLOSE_APPS = @()', 'CLOSE_APPS = @($selected)')
         if ($unsafe -eq $clean) { throw 'Cannot find the empty app list fixture.' }
@@ -135,4 +171,4 @@ try {
         if (Test-Path -LiteralPath $sandbox) { throw "Privacy test directory remains at $sandbox" }
     }
 }
-Write-Output 'PASS: clean Git index and range, private hosts and apps, settings, defaults, intermediate commits and redaction.'
+Write-Output 'PASS: clean snapshots, identities, hosts, apps, settings, credentials, binary data, defaults, intermediate commits and redaction.'

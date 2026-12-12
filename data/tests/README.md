@@ -46,8 +46,23 @@ privacy checks with synthetic hosts and apps in a temporary repository.
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\data\tests\Privacy.ps1
 ```
 
-The test covers the staged snapshot and outgoing commits, including a
-private entry removed in a later commit. It does not contact GitHub.
+The test checks the staged files and every outgoing commit, including a
+private entry removed in a later commit. It also checks Git identities,
+local settings, credential files and unreadable data.
+
+## Check automatic GitHub sync
+
+In a project checkout, run the following command to test the sync helper.
+
+```powershell
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\data\tests\Sync.ps1
+```
+
+This test uses two temporary Git repositories on your PC. It checks that
+sync can bring in new commits and send a reviewed change. It also checks
+that sync stops for a changed destination, missing hooks, conflicting
+history, local edits or a private file in an earlier commit. Both tests
+run offline and leave your GitHub repository alone.
 
 On each clone, review the hooks and set `git config --local core.hooksPath data/.githooks`
 as described in [AGENTS.md](../../AGENTS.md). The hooks check the launcher

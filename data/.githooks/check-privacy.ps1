@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
 function Read-Git {
-    $output = & git @args
+    $output = & git --no-replace-objects @args 2>$null
     if ($LASTEXITCODE) { throw 'Git read failed.' }
     return $output
 }
@@ -14,9 +14,14 @@ function Get-LocalValues {
     $path = Join-Path $directory 'settings.json'
     if ([IO.File]::Exists($path)) {
         $settings = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path))
+        if ($settings -isnot [pscustomobject] -or $settings.TARGETS -isnot [string]) {
+            throw 'Invalid local settings.'
+        }
         ($settings.TARGETS + ' ' + $settings.REQUIRED_HOSTS) -split '\s+'
         foreach ($app in $settings.CLOSE_APPS) {
-            if ($app -is [string]) { $app } else { $app.Image }
+            if ($app -is [string]) { $app }
+            elseif ($app.Image -is [string]) { $app.Image }
+            else { throw 'Invalid local app.' }
         }
     }
     $path = Join-Path $directory 'default-targets.txt'
@@ -24,6 +29,7 @@ function Get-LocalValues {
     $path = Join-Path $directory 'legacy-apps.json'
     if ([IO.File]::Exists($path)) {
         $groups = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($path))
+        if ($groups -isnot [pscustomobject]) { throw 'Invalid local groups.' }
         foreach ($group in $groups.PSObject.Properties) {
             $group.Name
             $group.Value
@@ -37,23 +43,43 @@ function Block([string]$reason) {
 }
 
 function Check-Text([string]$text) {
+    if ($text.IndexOf([char]0) -ge 0 -or $text.IndexOf([char]0xfffd) -ge 0) {
+        Block 'Cannot check binary or unreadable text.'
+    }
     if ($privatePattern -and $text -match $privatePattern) {
         Block 'Found a local host or app value. Review the snapshot and commit message privately.'
     }
     if ($text -match '"(TARGETS|REQUIRED_HOSTS|CLOSE_APPS)"\s*:') {
         Block 'Found a copy of JAM Network Watchdog settings.'
     }
+    if ($text -match '\b(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}\b' -or
+        $text -match '[a-z]:[\\/]Users[\\/]') {
+        Block 'Found a private network address or Windows user path.'
+    }
+    if ($text -match 'gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|AKIA[A-Z0-9]{16}|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----' -or
+        $text -match 'https?://[^\s/@]+:[^\s/@]+@') {
+        Block 'Found a possible credential.'
+    }
 }
 
 try {
-    $patterns = @(Get-LocalValues | Where-Object { $_ -and $_ -notin '127.0.0.1', 'localhost', '::1' } |
+    $patterns = @(Get-LocalValues | ForEach-Object {
+        $_
+        if ($_ -match '\.exe$') { $_ -replace '\.exe$', '' }
+    } | Where-Object { $_ -and $_ -notin '127.0.0.1', 'localhost', '::1' } |
         Sort-Object -Unique | ForEach-Object { [regex]::Escape($_) })
-    if ($patterns.Count) { $privatePattern = '(?<!\w)(?:' + ($patterns -join '|') + ')(?!\w)' }
+    if ($patterns.Count) { $privatePattern = $patterns -join '|' }
+    $identity = 'JramJAM <49222146+JramJAM@users.noreply.github.com>'
 
     if ($Range) {
         if ($Range -notmatch '^([a-f0-9]{40}\.\.)?[a-f0-9]{40}$') { throw 'Invalid revision range.' }
         $revisions = Read-Git rev-list $Range
     } else {
+        foreach ($person in 'GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT') {
+            if (!(Read-Git var $person).StartsWith("$identity ", [StringComparison]::Ordinal)) {
+                Block 'Use the project GitHub login and noreply address.'
+            }
+        }
         $revisions = Read-Git write-tree
     }
     # Only the two reviewed historical files may use the old launcher name.
@@ -64,12 +90,24 @@ try {
     )
     $checked = @{}
     foreach ($revision in $revisions) {
-        if ($Range) { Check-Text ((Read-Git log -1 --format=%B $revision) -join "`n") }
+        if ($Range) {
+            $commit = (Read-Git cat-file commit $revision) -join "`n"
+            Check-Text $commit
+            $headers = ($commit -split "`n`n", 2)[0]
+            foreach ($role in 'author', 'committer') {
+                if ($headers -cnotmatch ('(?m)^' + $role + ' ' + [regex]::Escape($identity) + ' \d+ [+-]\d{4}$')) {
+                    Block 'Outgoing commits must use the project GitHub login and noreply address.'
+                }
+            }
+        }
         $launcher = $null
         foreach ($entry in (Read-Git -c core.quotepath=false ls-tree -r $revision)) {
-            if ($entry -notmatch '^\d+ blob ([a-f0-9]+)\t(.+)$') { throw 'Unexpected tree entry.' }
+            if ($entry -notmatch '^100(?:644|755) blob ([a-f0-9]+)\t(.+)$') { throw 'Unexpected tree entry.' }
             $id = $Matches[1]
             $path = $Matches[2]
+            if ($path.StartsWith('"') -or $path -match '(^|/)(\.env(?:\.|$)|(?:credentials|secrets)(?:\.|$)|id_(?:rsa|ed25519)|[^/]+\.(?:key|pem|p12|pfx|local|zip|7z|exe|dll|bak|tmp)(?:\.|$))') {
+                Block 'Remove credentials, local files, archives or unsupported paths from Git.'
+            }
             if ($path -match '(^|/)(NetworkWatchdog(-[^/]*)?/|((settings|legacy-apps)\.json|default-targets\.txt|appearance\.txt|state\.xml|worker\.pid|watchdog-(cmd-runtime|runtime|supervisor)\.ps1|[^/]+\.log)(\.|$))') {
                 Block 'Remove local settings, runtime files or logs from Git.'
             }
