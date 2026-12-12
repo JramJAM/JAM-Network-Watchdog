@@ -2,9 +2,15 @@
 NetworkWatchdog/
 NetworkWatchdog-*/
 settings.json
+settings.json.*
+legacy-apps.json
+legacy-apps.json.*
 default-targets.txt
+default-targets.txt.*
 appearance.txt
 watchdog-cmd-runtime.ps1
+watchdog-runtime.ps1
+watchdog-supervisor.ps1
 worker.pid
 state.xml
 *.log

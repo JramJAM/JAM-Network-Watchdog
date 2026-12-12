@@ -33,7 +33,25 @@ the test process in the picker. It never starts the monitor.
 powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\data\tests\AppEditor.ps1
 ```
 
-Look for `PASS` to confirm adding, editing, unchecking, saving, removing,
+Look for `PASS` to confirm adding, editing, unchecking, saving, removing
 and restoring the empty app list.
+
+## Check Git privacy protections
+
+In a checkout with Git installed, run the following command to test the
+privacy checks with synthetic hosts and apps in a temporary repository.
+
+```powershell
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\data\tests\Privacy.ps1
+```
+
+The test covers the staged snapshot and outgoing commits, including a
+private entry removed in a later commit. It does not contact GitHub.
+
+On each clone, review the hooks and set `git config --local core.hooksPath data/.githooks`
+as described in [AGENTS.md](../../AGENTS.md). The hooks check the launcher
+defaults, reject local runtime files and compare text with hosts and apps
+saved on this PC. They cannot recognize every private value from another
+computer. Review code, examples, tests and commit messages before sharing.
 
 [Return to the JAM Watchdog instructions](../../README.md)

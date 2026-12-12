@@ -25,6 +25,14 @@ Watchdog sends a short request called a **ping** from your PC. A device can answ
 
 Windows may hide the `.bat` ending. Look for **Watchdog Settings** to begin.
 
+### Where your hosts and apps are saved
+
+All copies you run under the same Windows account on this PC read `%LOCALAPPDATA%\NetworkWatchdog\settings.json`. Even a newly extracted ZIP can show your saved hosts and apps. Settings tells you when it loads them from this account.
+
+On a new account, Watchdog starts in **Dry run** with only `127.0.0.1` (this PC), no required hosts and an empty app list. Keep the entire local `NetworkWatchdog` folder private. Its settings, event logs and older runtime files can contain device or app names.
+
+Older settings can use a local `legacy-apps.json` file to identify groups of apps. If Watchdog can't find that file for an older selection, it keeps the saved hosts, switches to dry run and asks you to choose the apps again. Saving the updated list stores the individual names in your local settings.
+
 ## Getting Started
 
 ### Test a device once
@@ -90,7 +98,7 @@ When you start live monitoring with shutdown enabled, Watchdog also tries to can
 
 ### Choose which apps to close
 
-1. On **Failure response**, select **Add app...** to pick a running app or type its file name, such as `Example.exe`. Use **Browse...** to choose one or more `.exe` files.
+1. On **Failure response**, select **Add app...** to pick a running app or type its file name, such as `notepad.exe`. Use **Browse...** to choose one or more `.exe` files.
 2. New entries start checked. Use **Edit...** to change one name or **Remove** to take selected entries off the list.
 3. Check only the apps you want Watchdog to close, then select **Save**.
 
@@ -113,7 +121,7 @@ In Settings, select **Event history** → **Refresh** to see up to 250 recent en
 **Save** stores changes for the next start. To restart monitoring, leave the monitor open, save your work, sign out of Windows, then sign back in. Check the latest start entry. If monitoring didn't start automatically, run **watchdog.bat** once.
 
 - **Close** discards unsaved changes.
-- **Restore defaults** resets both settings tabs. Review the devices and **Dry run** before selecting **Save**. The app list starts empty.
+- **Restore defaults** resets both settings tabs to dry run, only `127.0.0.1` and no apps. This version ignores the old `default-targets.txt` file. Select **Close** to keep your saved lists or **Save** to replace them for all copies on this account.
 - The **sun or moon button** switches Settings between light and dark. Select **Follow Windows** to return to the default. Appearance changes save immediately. Windows contrast themes take priority.
 
 ### Stop monitoring

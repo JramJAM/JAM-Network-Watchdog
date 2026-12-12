@@ -12,3 +12,15 @@ if [ "$verified" != "JramJAM/JAM-Watchdog" ]; then
     echo "Push blocked. GitHub did not confirm the original private JAM Watchdog repository." >&2
     exit 1
 fi
+
+# Check every outgoing snapshot, even when a later commit removes a leak.
+zero=0000000000000000000000000000000000000000
+while read -r local_ref local_id remote_ref remote_id; do
+    [ "$local_id" = "$zero" ] && continue
+    range=$local_id
+    if [ "$remote_id" != "$zero" ]; then
+        range=$remote_id..$local_id
+    fi
+    powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass \
+        -File data/.githooks/check-privacy.ps1 -Range "$range" </dev/null || exit 1
+done

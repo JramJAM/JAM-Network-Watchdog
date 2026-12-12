@@ -474,6 +474,11 @@ $timer.Add_Tick({
 
 try {
     Set-FormValues (Read-WatchdogSettings)
+    if ($script:missingAppGroups) {
+        $status.Text = 'Older app groups unavailable. Dry run is on. Choose apps again before saving.'
+    } elseif ([IO.File]::Exists($settingsPath)) {
+        $status.Text = 'Loaded saved settings from this Windows account. All copies share them.'
+    }
 } catch {
     Set-FormValues $watchdogDefaults
     $dryRun.Checked = $true

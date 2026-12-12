@@ -50,6 +50,12 @@ and hooks under `data/`.
   Update ignore rules as needed. Review every outgoing commit, including older
   commits awaiting a retry. If history contains sensitive information, stop
   before pushing and explain the remediation without revealing the data.
+- Keep real hosts, app names and legacy group IDs out of every tracked file,
+  including examples, tests and documentation. Use loopback, dry run and an
+  empty app list for new profiles. Keep all personal lists under
+  `%LOCALAPPDATA%\NetworkWatchdog`. Review both Git hooks and their shared
+  privacy check on each clone. Run `data/tests/Privacy.ps1` when changing
+  configuration or hooks. Never print personal values in review output.
 - Validate each logical milestone. Run `data/tests/Smoke.ps1` as described
   in `data/tests/README.md` and add task-specific checks. Use isolated data and dry run.
   Do not install a Startup copy, disrupt monitoring, lock the workstation,
