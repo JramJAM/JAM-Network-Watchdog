@@ -1,0 +1,26 @@
+#!/bin/sh
+# Git passes the resolved push URL as the second argument.
+case "$2" in
+    https://github.com/JramJAM/JAM-Watchdog|https://github.com/JramJAM/JAM-Watchdog.git|git@github.com:JramJAM/JAM-Watchdog.git) ;;
+    *) echo "Push blocked. Check the JAM Watchdog remote URL." >&2; exit 1 ;;
+esac
+
+# Pin the repository ID as well as the name in case the name is ever reused.
+verified=$(gh api --hostname github.com repos/JramJAM/JAM-Watchdog \
+    --jq 'select(.id == 1493947919 and .full_name == "JramJAM/JAM-Watchdog" and .owner.type == "User" and .private == false and .visibility == "public" and .fork == false) | .full_name') || exit 1
+if [ "$verified" != "JramJAM/JAM-Watchdog" ]; then
+    echo "Push blocked. GitHub did not confirm the public JAM Watchdog repository." >&2
+    exit 1
+fi
+
+# Check every outgoing snapshot, even when a later commit removes a leak.
+zero=0000000000000000000000000000000000000000
+while read -r local_ref local_id remote_ref remote_id; do
+    [ "$local_id" = "$zero" ] && continue
+    range=$local_id
+    if [ "$remote_id" != "$zero" ]; then
+        range=$remote_id..$local_id
+    fi
+    powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass \
+        -File data/.githooks/check-privacy.ps1 -Range "$range" </dev/null || exit 1
+done

@@ -1,0 +1,95 @@
+# JAM Watchdog
+
+Work in this checkout. Do not import files or history from other Watchdog projects.
+The owner authorizes routine fetches, safe fast-forwards and local commits.
+**JramJAM/JAM-Watchdog is public.** Obtain explicit owner authorization for
+each publication. Never merge or publish history from another repository.
+
+Always keep `README.md` in the repository root so GitHub displays it on the
+project page. Keep both batch launchers and repository-wide Git and Codex
+files there as well. Put supporting code, additional documentation, tests
+and hooks under `data/`.
+
+## Before each development task
+
+1. Check `git status --short --branch -uall`, the index, current branch, upstream
+   and both fetch and push URLs. Preserve user edits, staged work, untracked and
+   ignored files. Do not switch branches or complete an in-progress Git operation
+   on the user's behalf. The usual branch is `main` tracking `origin/main`.
+2. Verify `origin` points only to `https://github.com/JramJAM/JAM-Watchdog.git`
+   or the equivalent GitHub SSH URL. Check `gh auth status` and use
+   `gh api --hostname github.com repos/JramJAM/JAM-Watchdog` to confirm the
+   personal owner, repository ID `1493947919` and public visibility.
+   Never change visibility, bypass checks or send work to a substitute repository.
+3. Review `data/.githooks/pre-push`. On a new clone or after moving
+   the project hooks, enable the current path with
+   `git config --local core.hooksPath data/.githooks`. Preserve custom hooks.
+   Recheck the path after a fast-forward and before pushing.
+   Set `git config --local pull.ff only` and `git config --local push.default simple`.
+   Use the owner's GitHub login and GitHub-provided noreply address for local
+   commit identity. Never publish a personal email or a machine-derived identity.
+4. Run `git fetch origin`. Compare `HEAD` with its matching upstream using
+   `git rev-list --left-right --count HEAD...@{upstream}` (quote the revision
+   argument in PowerShell). For a clean branch that is only behind, run
+   `git merge --ff-only --no-overwrite-ignore '@{upstream}'` and verify equality.
+   Keep local commits if ahead, including commits awaiting a retry. Review and
+   retry previously completed, validated work only when authorized. Stop for divergence,
+   an unexpected branch or upstream, or work that would be overwritten.
+   Never silently stash, discard, or commit unrelated work to make a pull succeed.
+   Re-read these instructions if the fast-forward changes them.
+
+## During development and at completion
+
+- A clean existing commit is the baseline. Before editing, checkpoint eligible
+  pre-existing project changes separately after review. Preserve unrelated and
+  already staged work. Do not bundle unfinished changes into a task commit.
+- Before staging and again before committing, inspect changed files, tracked
+  files matching ignore rules (`git ls-files -ci --exclude-standard`), the full
+  staged diff and metadata. Keep credentials, personal data, real host lists,
+  settings, logs, generated code and machine-specific files out of history.
+  Update ignore rules as needed. Review every outgoing commit, including older
+  commits awaiting a retry. If history contains sensitive information, stop
+  before pushing and explain the remediation without revealing the data.
+- Keep real hosts, app names and legacy group IDs out of every tracked file,
+  including examples, tests and documentation. Use loopback, dry run and an
+  empty app list for new profiles. Keep all personal lists under
+  `%LOCALAPPDATA%\NetworkWatchdog`. Review both Git hooks and their shared
+  privacy check on each clone. Run `data/tests/Privacy.ps1` when changing
+  configuration or hooks. Never print personal values in review output.
+- Validate each logical milestone. Run `data/tests/Smoke.ps1` as described
+  in `data/tests/README.md` and add task-specific checks. Use isolated data and dry run.
+  Do not install a Startup copy, disrupt monitoring, lock the workstation,
+  terminate applications or schedule a real shutdown as part of testing.
+  Delete temporary test files and directories immediately, even on failure or
+  interruption. Verify cleanup, report any leftovers and preserve existing data
+  and permanent project tests.
+- Make focused local commits with descriptive messages for completed, tested
+  work. Check `git diff --cached --check`. Preserve rollback points. Prefer a
+  revert commit for a requested rollback.
+- For an authorized publication, fetch again, check the outgoing range and
+  confirm the public destination immediately before pushing. Push only the
+  reviewed branch to its matching remote branch, e.g.
+  `git push --no-follow-tags origin HEAD:refs/heads/main`.
+  Fetch again and verify identical local, upstream and GitHub branch IDs using
+  `git rev-parse` and `git ls-remote`. Check status and report commit IDs,
+  validation and sync results, including any remaining local changes.
+- On network or authentication failure, keep local commits, report the offline
+  state and retry when authorized. Never claim synchronization without a fresh
+  check. If a push is rejected, fetch and compare again. Only fast-forward when
+  safe. Preserve both sides and ask before resolving a conflict or divergence.
+  Never force-push, rewrite history, reset destructively or delete branches
+  without the owner's explicit authorization.
+
+## Windows system-adaptive theming
+
+Windows Personalization is the single source of truth for appearance unless
+the owner explicitly requests an exception. Preserve existing functionality.
+
+- Follow Windows app light/dark mode, accent variations, transparency effects,
+  scaling and accessibility settings. Respond to changes while running.
+- Follow Windows 11 Fluent Design and use native theme resources, controls and
+  system typography wherever practical. Apply them consistently to title bars,
+  menus, dialogs, buttons, inputs, scrollbars and other surfaces.
+- Where the framework lacks support, use Windows APIs and dynamic resources.
+  Do not hardcode palettes, force modes or introduce independent appearance
+  settings without explicit direction.

@@ -1,0 +1,111 @@
+# Exercise the Settings form in a fresh Windows PowerShell 5.1 STA.
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+$editor = Join-Path (Split-Path -Parent $PSScriptRoot) 'watchdog-settings.ps1'
+$originalData = $env:LOCALAPPDATA
+$sandbox = Join-Path ([IO.Path]::GetTempPath()) ('JAM-Watchdog-test-' + [guid]::NewGuid().ToString('N'))
+$directory = Join-Path $sandbox 'NetworkWatchdog'
+$fixture = Join-Path $directory 'settings.json'
+$probe = [Windows.Forms.Timer]@{ Interval = 150 }
+$test = @{ Step = 'Start'; Error = $null }
+# Supply just the test process to the running-app picker.
+function Get-Process { [Diagnostics.Process]::GetCurrentProcess() }
+$probe.Add_Tick({
+    try {
+        if ($settingsPath -ne $fixture -or !$dryRun.Checked) { throw 'Expected isolated dry run.' }
+        if ($test.Step -eq 'Start') {
+            if ($hostBox.Text -ne '127.0.0.1' -or $requiredBox.Text -or $appList.Items.Count) {
+                throw 'First run must show only loopback and no apps.'
+            }
+            # Saving the Monitoring tab alone should preserve the unseen list.
+            $example = Read-WatchdogSettings
+            $example.TARGETS = 'localhost'
+            $example.CLOSE_APPS = @(@{ Image = 'Example Saved.exe'; Enabled = $true })
+            Set-FormValues $example
+            $test.Step = 'Save'
+            $save.PerformClick()
+            $saved = Read-WatchdogSettings
+            if ($saved.TARGETS -ne 'localhost' -or $saved.CLOSE_APPS.Count -ne 1 -or
+                !$saved.CLOSE_APPS[0].Enabled -or $saved.CLOSE_APPS[0].Image -cne 'Example Saved.exe') {
+                throw 'Saving without visiting Failure response lost apps.'
+            }
+            $tabs.SelectedTab = $response
+            if ($appList.CheckedItems.Count -ne 1 -or $appList.Columns[0].Width -lt 100) {
+                throw 'Saved app is not visible and checked.'
+            }
+            $uncheckApps.PerformClick()
+            if ($appList.CheckedItems.Count) { throw 'Uncheck all left a checked app.' }
+            Add-AppFiles @('Example One.exe', 'Example Two.exe', 'EXAMPLE SAVED.EXE')
+            if ($appList.Items.Count -ne 3 -or $appList.CheckedItems.Count -ne 2 -or $appList.Items[0].Checked) {
+                throw 'Adding files changed a previous check mark or added a duplicate.'
+            }
+            $test.Step = 'Add'
+            $addApp.PerformClick()
+            if ($test.Error) { return }
+            if (!$editApp.Enabled -or $appList.SelectedItems[0].Text -ne 'Demo [1].exe') {
+                throw 'Added app was not selected.'
+            }
+            $appList.SelectedItems[0].Checked = $false
+            $test.Step = 'Edit'
+            $editApp.PerformClick()
+            if ($test.Error) { return }
+            $test.Step = 'Save'
+            $save.PerformClick()
+            $stored = Read-WatchdogSettings
+            if ($stored.CLOSE_APPS.Count -ne 4 -or $stored.CLOSE_APPS[3].Enabled -or
+                $stored.CLOSE_APPS[3].Image -cne 'Renamed.exe') { throw 'Edit or save failed.' }
+            Set-FormValues $stored
+            if ($appList.CheckedItems.Count -ne 2) { throw 'Lost saved check marks.' }
+            foreach ($row in $appList.Items) { $row.Selected = $true }
+            $removeApp.PerformClick()
+            if ($appList.Items.Count) { throw 'Could not remove all selected apps.' }
+            Set-FormValues $stored
+            $beforeReset = [IO.File]::ReadAllText($fixture)
+            $reset.PerformClick()
+            if ($hostBox.Text -ne '127.0.0.1' -or $requiredBox.Text -or $appList.Items.Count -or !$dryRun.Checked) {
+                throw 'Restore defaults must show loopback, no apps and dry run.'
+            }
+            if ([IO.File]::ReadAllText($fixture) -cne $beforeReset) { throw 'Reset changed settings before Save.' }
+            $save.PerformClick()
+            $restored = Read-WatchdogSettings
+            if ($restored.TARGETS -ne '127.0.0.1' -or $restored.CLOSE_APPS.Count -or !$restored.DRY_RUN) {
+                throw 'Could not save safe defaults.'
+            }
+            $test.Step = 'Done'
+            $close.PerformClick()
+        } elseif ($test.Step -eq 'Add') {
+            if ('powershell.exe' -notin $nameBox.Items) { throw 'Running process missing.' }
+            foreach ($badName in '*.exe', 'EXAMPLE SAVED.EXE') {
+                $nameBox.Text = $badName
+                $confirm.PerformClick()
+                if ($dialog.DialogResult -eq 'OK') { throw 'Accepted an invalid or repeated name.' }
+            }
+            $nameBox.Text = 'Demo [1].exe'
+            $confirm.PerformClick()
+        } elseif ($test.Step -eq 'Edit') {
+            if ($nameBox.Text -ne 'Demo [1].exe') { throw 'Missing original name.' }
+            $nameBox.Text = 'Renamed.exe'
+            $confirm.PerformClick()
+        } else { throw 'Unexpected dialog.' }
+    } catch {
+        $test.Error = $_
+        $probe.Stop()
+        foreach ($window in @([Windows.Forms.Application]::OpenForms)) { $window.Close() }
+    }
+})
+try {
+    [void][IO.Directory]::CreateDirectory($directory)
+    $env:LOCALAPPDATA = $sandbox
+    $probe.Start()
+    . $editor
+    if ($test.Error) { throw $test.Error }
+    if ($test.Step -ne 'Done') { throw 'Editor test interrupted.' }
+} finally {
+    $probe.Dispose()
+    $env:LOCALAPPDATA = $originalData
+    [IO.File]::Delete($fixture)
+    if ([IO.Directory]::Exists($directory)) { [IO.Directory]::Delete($directory) }
+    if ([IO.Directory]::Exists($sandbox)) { [IO.Directory]::Delete($sandbox) }
+    if (Test-Path -LiteralPath $sandbox) { throw "Test directory remains at $sandbox" }
+}
+Write-Output 'PASS: app picker, validation, edit, file selection, check marks, save, remove and reset.'
