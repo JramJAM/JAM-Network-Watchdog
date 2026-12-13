@@ -15,8 +15,9 @@ read-only review, skip all synchronization and Git changes.
   are authoritative. Keep batch files CRLF. `JAM Network Watchdog Settings.bat`
   starts `data/watchdog-settings.ps1` with Windows PowerShell 5.1 STA. It reads
   that block and loads the Windows Forms theme scripts and C# helper at runtime.
-  Retain the existing light/dark shortcut and Follow Windows control. Windows
-  is the default and contrast themes override the shortcut.
+  Keep a single sun/moon button for Windows light and dark appearances.
+  Switch Watchdog only. Returning to the current Windows app mode resumes
+  automatic updates. Windows contrast themes take priority.
 - Never launch normal monitoring for development tests. Closing its window
   can trigger live actions. Use [the isolated checks](data/tests/README.md)
   including Smoke, the monitor and editor tests, Privacy and Sync. Use only

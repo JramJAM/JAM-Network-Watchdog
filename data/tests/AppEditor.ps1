@@ -28,7 +28,7 @@ $probe.Add_Tick({
                 $historyBox.AccessibleName -cne 'JAM Network Watchdog event history') {
                 throw 'Unexpected Settings window name, heading or event history label.'
             }
-            if ($title.PreferredWidth -gt $title.Width -or $title.Right -gt $followWindows.Left) {
+            if ($title.PreferredWidth -gt $title.Width -or $title.Right -gt $modeButton.Left) {
                 throw 'The application name does not fit in the Settings header.'
             }
             if ($hostBox.Text -ne '127.0.0.1' -or $requiredBox.Text -or $appList.Items.Count) {

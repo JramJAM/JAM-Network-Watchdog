@@ -41,7 +41,7 @@ function Get-WindowsAppearance([bool]$contrast = [Windows.Forms.SystemInformatio
         $border = [WatchdogAppearance.NativeTheme]::Readable($panel, $border, $foreground, 3)
     }
     return @{
-        Dark = $dark; SwitchDark = $($contrast -and $windowsDark -or $dark)
+        Dark = $dark; WindowsDark = $windowsDark
         Contrast = $contrast; Panel = $panel; Input = $inputColor
         Text = $foreground; Accent = $accent; Border = $border
         Effects = !$contrast -and $windowsUI.AdvancedEffectsEnabled
@@ -114,7 +114,6 @@ function Initialize-DialogAppearance($window) {
 
 function Update-WindowsAppearance {
     $theme = Get-WindowsAppearance
-    $followWindows.Visible = !$theme.Contrast -and $script:preferredMode -ne 'System'
     $key = ($theme.Keys | Sort-Object | ForEach-Object {
         $value = $theme[$_]
         if ($value -is [Drawing.Color]) { $value.ToArgb() } else { [string]$value }
@@ -129,9 +128,9 @@ function Update-WindowsAppearance {
     if ($key -eq $script:appearanceKey) { return }
     $script:appearanceKey = $key
     $modeButton.Enabled = !$theme.Contrast
-    $modeButton.Text = if ($theme.SwitchDark) { [char]0xE708 } else { [char]0xE706 }
+    $modeButton.Text = if ($theme.Dark -or ($theme.Contrast -and $theme.WindowsDark)) { [char]0xE708 } else { [char]0xE706 }
     $action = if ($theme.Contrast) { 'Windows contrast theme is active' }
-        elseif ($theme.Dark) { 'Switch to light mode' } else { 'Switch to dark mode' }
+        elseif ($theme.Dark) { 'Switch Watchdog to light mode' } else { 'Switch Watchdog to dark mode' }
     $modeButton.AccessibleName = $action
     $modeTip.SetToolTip($modeButton, $action)
     [WatchdogAppearance.NativeTheme]::Menus($theme.Contrast, $script:preferredMode -eq 'System', $theme.Dark)

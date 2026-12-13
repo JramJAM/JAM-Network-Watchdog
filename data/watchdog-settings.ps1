@@ -133,11 +133,15 @@ function Set-TabOrder([Windows.Forms.Control[]]$controls) {
     for ($index = 0; $index -lt $controls.Length; $index++) { $controls[$index].TabIndex = $index }
 }
 
-$title = Add-Label $form $productName 20 14 388 34
+$title = Add-Label $form $productName 20 14 554 34
 $modeTip = [Windows.Forms.ToolTip]::new()
-$followWindows = Add-Button $form 'Follow Windows' 418 15 156
 $modeButton = Add-Button $form '' 584 15 46
-function Set-ColorMode([string]$nextMode) {
+$modeButton.Add_Click({
+    $theme = Get-WindowsAppearance
+    if ($theme.Contrast) { return }
+    # Switching back to the Windows app mode also restores live system updates.
+    $nextMode = if ($theme.Dark -ne $theme.WindowsDark) { 'System' }
+        elseif ($theme.Dark) { 'Light' } else { 'Dark' }
     try {
         Write-SettingsFile $appearancePath $nextMode
     } catch {
@@ -146,11 +150,6 @@ function Set-ColorMode([string]$nextMode) {
     }
     $script:preferredMode = $nextMode
     Update-WindowsAppearance
-}
-$followWindows.Add_Click({ Set-ColorMode 'System' })
-$modeButton.Add_Click({
-    if ((Get-WindowsAppearance).Dark) { Set-ColorMode 'Light' }
-    else { Set-ColorMode 'Dark' }
 })
 $tabs = [WatchdogAppearance.Tabs]@{
     Location = [Drawing.Point]::new(20, 58)
@@ -249,7 +248,7 @@ $startupStatus = Add-Label $form '' 20 613 610 24
 $reset = Add-Button $form 'Restore defaults' 20 643 145
 $save = Add-Button $form 'Save' 441 643 89
 $close = Add-Button $form 'Close' 541 643 89
-Set-TabOrder @($followWindows,$modeButton,$tabs,$reset,$save,$close)
+Set-TabOrder @($modeButton,$tabs,$reset,$save,$close)
 Set-TabOrder @($hostBox,$testButton,$testOutput,$ruleBox,$requiredBox,$inputs.STARTUP_GRACE_SECONDS,
     $inputs.HOST_PING_DELAY,$inputs.NORMAL_INTERVAL,$inputs.MAX_FAILS)
 Set-TabOrder @($dryRun,$lock,$appList,$addApp,$browseApps,$editApp,$removeApp,$uncheckApps,

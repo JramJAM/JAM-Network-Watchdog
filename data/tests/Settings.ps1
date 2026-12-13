@@ -21,8 +21,16 @@ $check = @{ Step = 'Start'; Error = $null }
 
 function Test-Appearance {
     $readTheme = (Get-Command Get-WindowsAppearance).ScriptBlock
-    $simulate = @{ Contrast = $false; Scale = 1 }
+    $readColor = (Get-Command Get-WindowsColor).ScriptBlock
+    $simulate = @{ Contrast = $false; Scale = 1; WindowsDark = $false }
     # Scope simulations to this function. Do not change Windows settings.
+    function Get-WindowsColor($role) {
+        if ($role -in 'Background','Foreground') {
+            if (($role -eq 'Background') -eq $simulate.WindowsDark) { return [Drawing.Color]::Black }
+            return [Drawing.Color]::White
+        }
+        & $readColor $role
+    }
     function Get-WindowsAppearance {
         $theme = & $readTheme $simulate.Contrast
         $theme.Scale = $simulate.Scale
@@ -31,9 +39,19 @@ function Test-Appearance {
         }
         return $theme
     }
-    foreach ($mode in 'Light','Dark') {
-        $script:preferredMode = $mode
+    foreach ($dark in $false,$true) {
+        $simulate.WindowsDark = $dark
         Update-WindowsAppearance
+        $original = $form.BackColor
+        $symbol = $modeButton.Text
+        $expected = if ($dark) { 'Light' } else { 'Dark' }
+        if ((Get-WindowsAppearance).Dark -ne $dark -or $modeButton.AccessibleName -notlike "*$expected mode") {
+            throw 'The initial mode or sun/moon button did not follow Windows.'
+        }
+        $modeButton.PerformClick()
+        if ((Get-WindowsAppearance).Dark -eq $dark -or $modeButton.Text -eq $symbol -or
+            [IO.File]::ReadAllText($appearancePath) -ne $expected -or $form.BackColor -eq $original -or
+            ($form.Controls | Where-Object Text -eq 'Follow Windows')) { throw 'Unexpected appearance after switching.' }
         foreach ($control in $save,$hostBox,$appList,$ruleBox,$historyBox) {
             if (!$control.AccessibleName -or
                 [WatchdogAppearance.NativeTheme]::Contrast($control.BackColor,$control.ForeColor) -lt 4.5) {
@@ -43,6 +61,9 @@ function Test-Appearance {
         if (!$tabs.AccessibleName -or [WatchdogAppearance.NativeTheme]::Contrast($tabs.Surface,$tabs.Ink) -lt 4.5 -or
             [WatchdogAppearance.NativeTheme]::Contrast($removeApp.BackColor, $removeApp.DisabledInk) -lt 4.5 -or
             $tabs.Accent -ne (Get-WindowsAppearance).Accent) { throw 'Disabled text or accent did not adapt.' }
+        $modeButton.PerformClick()
+        if ($form.BackColor -ne $original -or $modeButton.Text -ne $symbol -or
+            [IO.File]::ReadAllText($appearancePath) -ne 'System') { throw 'Did not resume the Windows app mode.' }
     }
     $bounds = $title.Bounds
     $simulate.Scale = 2
@@ -53,9 +74,10 @@ function Test-Appearance {
     $simulate.Scale = 1
     $simulate.Contrast = $true
     Update-WindowsAppearance
-    if ($modeButton.Enabled -or $followWindows.Visible -or $title.Bounds -ne $bounds -or
+    if ($modeButton.Enabled -or $title.Bounds -ne $bounds -or
         $hostBox.ForeColor -ne [Drawing.SystemColors]::WindowText) { throw 'Contrast or scale update failed.' }
-    $script:preferredMode = 'System'
+    $modeButton.PerformClick()
+    if ([IO.File]::ReadAllText($appearancePath) -ne 'System') { throw 'Contrast mode allowed an override.' }
 }
 
 $probe.Add_Tick({

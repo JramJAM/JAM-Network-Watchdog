@@ -149,7 +149,7 @@ The following example shows a simulated outage and recovery in dry run.
 
 - **Close** asks before discarding changes. Select **Cancel** to continue editing. Opening Settings again brings the existing window forward.
 - **Restore defaults** resets both settings tabs to dry run, only `127.0.0.1` and no apps. This version ignores the old `default-targets.txt` file. Select **Close** to keep your saved lists or **Save** to replace them for all copies on this account.
-- Settings follows Windows colors and text size. The **sun or moon button** switches Settings between light and dark. Select **Follow Windows** to return to the default. Appearance changes save immediately. Windows contrast themes take priority.
+- Use the **sun or moon button** to switch Watchdog between the Windows light and dark appearances. Your choice saves immediately and leaves other apps unchanged. Switch back to the mode Windows is using to follow future changes automatically. Windows contrast themes take priority.
 - Use **Tab** and **Shift + Tab** to move between controls. Use **Ctrl + Tab** to change tabs and **Space** to toggle a focused checkbox. On small displays, scroll to reach the remaining controls.
 
 ### Stop monitoring
