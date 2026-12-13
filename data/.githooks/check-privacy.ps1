@@ -52,12 +52,13 @@ function Check-Text([string]$text) {
     if ($text -match '"(TARGETS|REQUIRED_HOSTS|CLOSE_APPS)"\s*:') {
         Block 'Found a copy of JAM Network Watchdog settings.'
     }
-    if ($text -match '\b(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168)\.\d{1,3}\.\d{1,3}\b' -or
-        $text -match '[a-z]:[\\/]Users[\\/]') {
+    if ($text -match '\b(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168|169\.254)\.\d{1,3}\.\d{1,3}\b' -or
+        $text -match '\b(?:f[cd][a-f0-9]{2}|fe[89ab][a-f0-9]):[a-f0-9:]*:' -or
+        $text -match '[a-z]:[\\/]+Users[\\/]+') {
         Block 'Found a private network address or Windows user path.'
     }
     if ($text -match 'gh[pousr]_[a-z0-9]{20,}|github_pat_[a-z0-9_]{20,}|AKIA[A-Z0-9]{16}|-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----' -or
-        $text -match 'https?://[^\s/@]+:[^\s/@]+@') {
+        $text -match 'https?://[^\s/@]+@') {
         Block 'Found a possible credential.'
     }
 }
@@ -88,6 +89,14 @@ try {
         'ec128bffdfdd0beb1a28be5a9d4ace3b3a55a32c'
         '410e317a89baa2a77e28ee64f255a1c59d3fbbfa'
     )
+    # Pin each visually reviewed, metadata-checked screenshot to its exact
+    # Git path and blob. Keep prior pairs so older snapshots remain checkable.
+    $reviewedScreenshots = @(
+        # Reviewed PNGs
+        'docs/screenshots/event-history.png 5fd347350ad9e99a8b3ff9feb6d422ac7a1418f2'
+        'docs/screenshots/failure-response.png c77e1ad965f1597d61cd0f769ed586f2dfb7e0cf'
+        'docs/screenshots/monitoring.png c4ee102b9c0ab34a63cdc0b646f2a17b537c9ac9'
+    )
     $checked = @{}
     foreach ($revision in $revisions) {
         if ($Range) {
@@ -105,13 +114,19 @@ try {
             if ($entry -notmatch '^100(?:644|755) blob ([a-f0-9]+)\t(.+)$') { throw 'Unexpected tree entry.' }
             $id = $Matches[1]
             $path = $Matches[2]
-            if ($path.StartsWith('"') -or $path -match '(^|/)(\.env(?:\.|$)|(?:credentials|secrets)(?:\.|$)|id_(?:rsa|ed25519)|[^/]+\.(?:key|pem|p12|pfx|local|zip|7z|exe|dll|bak|tmp)(?:\.|$))') {
+            if ($path.StartsWith('"') -or $path -match '(^|/)(\.env(?:\.|$)|(?:credentials|secrets)(?:\.|$)|id_(?:rsa|ed25519)|[^/]+\.(?:key|pem|p12|pfx|p8|ppk|local|zip|7z|rar|tar|gz|exe|dll|bak|tmp|mdmp|dmp)(?:\.|$))') {
                 Block 'Remove credentials, local files, archives or unsupported paths from Git.'
             }
-            if ($path -match '(^|/)(NetworkWatchdog(-[^/]*)?/|((settings|legacy-apps)\.json|default-targets\.txt|appearance\.txt|state\.xml|worker\.pid|watchdog-(cmd-runtime|runtime|supervisor)\.ps1|[^/]+\.log)(\.|$))') {
+            if ($path -match '(^|/)((NetworkWatchdog|monitor-session-)[^/]*/|((settings|legacy-apps)\.json|default-targets\.txt|appearance\.txt|state\.xml|response\.pending|(worker|session)\.pid|watchdog-(cmd-runtime|runtime|supervisor)\.ps1|[^/]+\.log)(\.|$))') {
                 Block 'Remove local settings, runtime files or logs from Git.'
             }
             Check-Text $path
+            if ($path -match '\.png$') {
+                if ($path -cnotmatch '^docs/screenshots/[^/]+\.png$' -or "$path $id" -cnotin $reviewedScreenshots) {
+                    Block 'Review the screenshot and its metadata before approving the exact path and Git blob.'
+                }
+                continue
+            }
             if ($path -ieq 'watchdog.bat') {
                 if (!$Range -or $path -cne 'watchdog.bat' -or $id -notin $historicalLaunchers) {
                     Block 'Only reviewed historical commits may use the old launcher name.'

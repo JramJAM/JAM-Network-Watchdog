@@ -1,6 +1,6 @@
 # JAM Network Watchdog's per-user files, including copies placed inside the checkout
-NetworkWatchdog/
-NetworkWatchdog-*/
+NetworkWatchdog*/
+monitor-session-*/
 settings.json
 settings.json.*
 legacy-apps.json
@@ -8,18 +8,26 @@ legacy-apps.json.*
 default-targets.txt
 default-targets.txt.*
 appearance.txt
+appearance.txt.*
 watchdog-cmd-runtime.ps1
+watchdog-cmd-runtime.ps1.*
 watchdog-runtime.ps1
+watchdog-runtime.ps1.*
 watchdog-supervisor.ps1
+watchdog-supervisor.ps1.*
 worker.pid
+worker.pid.*
+session.pid
+session.pid.*
+response.pending
 state.xml
+state.xml.*
 *.log
 *.log.*
 
 # Credentials and machine-specific overrides
 .env
 .env.*
-!.env.example
 *.local
 *.local.*
 secrets.*
@@ -28,6 +36,8 @@ credentials.*
 *.key
 *.p12
 *.pfx
+*.ppk
+*.p8
 id_rsa*
 id_ed25519*
 
@@ -43,6 +53,13 @@ TestResults/
 *.dll
 *.exe
 *.pdb
+*.dmp
+*.mdmp
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
 *.user
 *.suo
 .vs/

@@ -118,13 +118,54 @@ try {
         Assert-BlockedDocumentation 'saved process without extension' ([IO.Path]::GetFileNameWithoutExtension($image))
         Assert-BlockedDocumentation 'older group identifier' $groupName
         Assert-BlockedDocumentation 'synthetic credential' ('gh' + 'p_' + $token + 'abcd')
+        Assert-BlockedDocumentation 'credential in URL' ('https://' + $token + '@example.invalid')
         Assert-BlockedDocumentation 'private network address' $lan
+        Assert-BlockedDocumentation 'private IPv6 address' ('fd' + '00::1')
+        Assert-BlockedDocumentation 'escaped user profile' ('C:' + '\\Users\\' + $token)
         [IO.File]::WriteAllBytes($docs, [byte[]](65, 0, 66))
         Invoke-FixtureGit add -- README.md
         Assert-PrivacyCheck 'binary data in text file' $false
         [IO.File]::WriteAllText($docs, 'Fixture documentation')
         Invoke-FixtureGit add -- README.md
         Assert-PrivacyCheck 'restored documentation' $true
+
+        # Simulate approval only in a disposable copy of the guard. Reusing
+        # either the image bytes or the destination alone must be insufficient.
+        $screens = [IO.Directory]::CreateDirectory((Join-Path $repo 'docs\screenshots'))
+        $relative = 'docs/screenshots/test.png'
+        $imagePath = Join-Path $repo $relative
+        Add-Type -AssemblyName System.Drawing
+        $bitmap = [Drawing.Bitmap]::new(1,1)
+        try { $bitmap.Save($imagePath, [Drawing.Imaging.ImageFormat]::Png) }
+        finally { $bitmap.Dispose() }
+        Invoke-FixtureGit add -- $relative
+        Assert-PrivacyCheck 'unreviewed image' $false
+        $blob = Invoke-FixtureGit rev-parse ":$relative"
+        $originalGuard = $guard
+        $guard = Join-Path $sandbox 'fixture-guard.ps1'
+        $fixture = [IO.File]::ReadAllText($originalGuard).Replace('# Reviewed PNGs', "'$relative $blob'")
+        [IO.File]::WriteAllText($guard, $fixture)
+        Assert-PrivacyCheck 'reviewed path and blob' $true
+        Copy-Item -LiteralPath $imagePath -Destination (Join-Path $screens.FullName 'other.png')
+        Invoke-FixtureGit add -- docs/screenshots/other.png
+        Assert-PrivacyCheck 'reviewed image in wrong location' $false
+        Invoke-FixtureGit rm -q --cached -- docs/screenshots/other.png
+        [IO.File]::AppendAllText($imagePath, $token)
+        Invoke-FixtureGit add -- $relative
+        Assert-PrivacyCheck 'changed image at approved path' $false
+        Invoke-FixtureGit rm -q --cached -- $relative
+        $guard = $originalGuard
+
+        foreach ($path in 'NetworkWatchdogSaved/data.json', 'monitor-session-sample/status.txt',
+            'appearance.txt.old', 'settings.json.recovery-example.bak', 'session.pid', 'worker.pid.tmp',
+            'state.xml.previous', 'watchdog-cmd-runtime.ps1', 'session.log.1', 'fixture.zip', 'crash.dmp') {
+            if ((Invoke-FixtureGit check-ignore -- $path) -cne $path) { throw 'Missing ignore rule.' }
+        }
+        $session = [IO.Directory]::CreateDirectory((Join-Path $repo 'monitor-session-sample'))
+        [IO.File]::WriteAllText((Join-Path $session.FullName 'status.txt'), 'sample')
+        Invoke-FixtureGit add -f -- monitor-session-sample/status.txt
+        Assert-PrivacyCheck 'force-added session folder' $false
+        Invoke-FixtureGit rm -q --cached -- monitor-session-sample/status.txt
 
         [IO.File]::WriteAllText($test, "# $image")
         Invoke-FixtureGit add -- data/tests/Fixture.ps1
@@ -171,4 +212,4 @@ try {
         if (Test-Path -LiteralPath $sandbox) { throw "Privacy test directory remains at $sandbox" }
     }
 }
-Write-Output 'PASS: clean snapshots, identities, hosts, apps, settings, credentials, binary data, defaults, intermediate commits and redaction.'
+Write-Output 'PASS: clean snapshots, identities, hosts, apps, settings, credentials, screenshot approvals, runtime files, defaults, intermediate commits and redaction.'

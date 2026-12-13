@@ -94,12 +94,22 @@ try {
         $start = Invoke-FixtureGit rev-parse HEAD
         Assert-Sync 'up to date' $true $start $start
         $base = Add-RemoteCommit $start
+        Invoke-FixtureGit -C $bare branch unrelated $base
+        Invoke-FixtureGit -C $bare tag upstream-only $base
+        Invoke-FixtureGit tag -a local-only -m 'Local fixture tag'
+        Invoke-FixtureGit config fetch.prune true
+        Invoke-FixtureGit config fetch.pruneTags true
         $draft = Join-Path $repo 'README.md'
         [IO.File]::WriteAllText($draft, 'Unsaved fixture')
         Assert-Sync 'dirty before pull' $false $start $base
         if ([IO.File]::ReadAllText($draft) -ne 'Unsaved fixture') { throw 'Local work changed.' }
         [IO.File]::Delete($draft)
         Assert-Sync 'fast-forward' $true $base $base
+        if ((Invoke-FixtureGit tag --list) -cne 'local-only' -or
+            (Invoke-FixtureGit rev-parse 'local-only^{}') -cne $start -or
+            (Invoke-FixtureGit branch -r --list origin/unrelated)) {
+            throw 'Fetch changed tags or imported an unrelated branch.'
+        }
 
         Invoke-FixtureGit commit -qm 'First local change' --allow-empty
         $first = Invoke-FixtureGit rev-parse HEAD
@@ -122,10 +132,10 @@ try {
         Assert-Sync 'dirty checkout' $false $tip $base $review
         if ([IO.File]::ReadAllText($draft) -ne 'Unsaved fixture') { throw 'Local work changed.' }
         [IO.File]::Delete($draft)
-        Invoke-FixtureGit tag -a local-only -m 'Local fixture tag'
         Invoke-FixtureGit config push.followTags true
         Assert-Sync 'complete reviewed range' $true $tip $tip $review
-        if (Invoke-FixtureGit -C $bare tag --list) { throw 'Sync published a local tag.' }
+        if ((Invoke-FixtureGit -C $bare tag --list) -cne 'upstream-only' -or
+            (Invoke-FixtureGit tag --list) -cne 'local-only') { throw 'Sync changed a tag.' }
 
         [IO.File]::WriteAllText((Join-Path $repo 'settings.json'), '{}')
         Invoke-FixtureGit add -f -- settings.json

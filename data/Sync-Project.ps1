@@ -52,6 +52,12 @@ function Assert-Clean {
     if (Read-Git ls-files -ci --exclude-standard) { throw 'Review tracked files that match ignore rules.' }
 }
 
+function Update-LinkedBranch {
+    # Do not let broad fetch refspecs, automatic tag following or prune
+    # preferences import other branches or change local recovery tags.
+    Read-Git fetch --quiet --no-tags --no-prune --no-recurse-submodules --refmap= origin refs/heads/main:refs/remotes/origin/main
+}
+
 function Assert-Synced([string]$Expected) {
     $remote = Read-Git ls-remote --exit-code origin refs/heads/main
     if ($remote -cne "$Expected`trefs/heads/main" -or (Read-Git rev-parse HEAD) -cne $Expected -or
@@ -64,7 +70,7 @@ if ($publish -and ($ReviewedBase -cnotmatch '^[0-9a-f]{40}$' -or $ReviewedHead -
 }
 Assert-Checkout
 Assert-Destination
-Read-Git fetch --quiet origin
+Update-LinkedBranch
 $head = Read-Git rev-parse HEAD
 $base = Read-Git rev-parse origin/main
 $ahead, $behind = (Read-Git rev-list --left-right --count 'HEAD...@{upstream}') -split '\s+'
@@ -75,7 +81,7 @@ if ($publish -and ($head -cne $ReviewedHead -or $base -cne $ReviewedBase)) {
 
 if ([int]$behind) {
     Assert-Clean
-    Read-Git merge --quiet --ff-only --no-overwrite-ignore origin/main
+    Read-Git merge --quiet --ff-only --no-overwrite-ignore $base
     Assert-Checkout
     Assert-Synced $base
 } elseif (![int]$ahead) {
@@ -98,6 +104,6 @@ if ([int]$behind) {
     }
     # Pin the reviewed object even if another tool moves HEAD during the push.
     Read-Git push --quiet --no-follow-tags --recurse-submodules=no origin "$($head):refs/heads/main"
-    Read-Git fetch --quiet origin
+    Update-LinkedBranch
     Assert-Synced $head
 }
