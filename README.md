@@ -22,16 +22,16 @@ The app sends a short request called a **ping** from your PC. A device can answe
 ## Installation
 
 1. Open the [latest official release](https://github.com/JramJAM/JAM-Network-Watchdog/releases/latest) on GitHub.
-2. Under **Assets**, choose the Windows ZIP named for JAM Network Watchdog. Skip the **Source code** links. The [December 12 release](https://github.com/JramJAM/JAM-Network-Watchdog/releases/tag/12122026) has a file named `JAM-Network-Watchdog-12122026.zip`.
+2. Under **Assets**, download the **JAM Network Watchdog** Windows ZIP. Skip the **Source code** links.
 3. In File Explorer, right-click the downloaded ZIP file, select **Extract All**, and choose a folder you can find again.
 4. Open the extracted folder. Keep all the files together. There's no separate installer.
 
 | What you see | Where to begin |
 | --- | --- |
 | A **JAM Network Watchdog** folder containing the monitor and **App** | Open **App** and double-click **JAM Network Watchdog Settings.bat**. This guide and its pictures are in **App**. |
-| Two batch files beside a **data** folder | Open **JAM Network Watchdog Settings.bat** beside the monitor. The December 12 ZIP uses this layout. Its included guide describes that version. |
+| Two batch files beside a **data** folder | Open **JAM Network Watchdog Settings.bat** beside the monitor. Follow the guide included in your ZIP. |
 
-The pictures and safeguards below describe the updated application. The December 12 download predates the new confirmations, automatic repair backups and numbered event history.
+Older ZIPs with a **data** folder may look different from the pictures below and may lack confirmation prompts, automatic repair backups and numbered event history.
 
 Windows may hide the `.bat` ending. Look for **JAM Network Watchdog Settings** to begin.
 
