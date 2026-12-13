@@ -1,73 +1,53 @@
-# Check the JAM Network Watchdog program files
+# Developer checks for JAM Network Watchdog
 
-If **JAM Network Watchdog Settings** won't open, you can check the files without starting
-monitoring, adding a Startup copy, or changing your saved settings.
+Use a trusted development checkout on Windows 11. Run from the repository
+root in a fresh Windows PowerShell 5.1 process for each test. The tests use
+the built-in .NET Framework, including Windows Forms. The Git tests also
+require Git for Windows. No separate build step is needed for the editor.
+Windows PowerShell compiles the C# helper when loading the theme.
 
-1. In File Explorer, open the folder containing `JAM Network Watchdog.bat`,
-   `JAM Network Watchdog Settings.bat` and the `data` folder.
-2. Type `powershell` in the address bar and press **Enter**.
-3. Run the following command only if you trust the files you downloaded.
-   It runs the check in a separate Windows PowerShell process with the
-   execution policy override limited to that process.
-
-   ```powershell
-   powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\data\tests\Smoke.ps1
-   ```
-
-A result beginning with `PASS` means the check could read the launchers,
-parse the scripts, validate temporary settings, match simulated processes,
-verify dry-run actions, and load Windows appearance information. To check
-your network, use **Test hosts** in Settings.
-
-If the check fails, verify that the `data` folder and both launchers came
-from the same download. Extract a fresh copy into a new folder and try the
-check again.
-
-## Check the app list in Settings
-
-The optional interface test briefly opens and closes its own Settings
-dialogs. Leave those windows alone until the check finishes. It uses
-temporary dry-run settings, supplies example file names, and shows only
-the test process in the picker. It never starts the monitor.
+**Do not run the regular monitor as a test.** It can add a Startup copy
+and trigger live actions. Older launchers can ignore arguments, including
+`--check`. Use only the matching launcher from the reviewed checkout.
 
 ```powershell
-powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\data\tests\AppEditor.ps1
+foreach ($name in 'Smoke','Monitor','AppEditor','Settings','Launch','Privacy','Sync','Package') {
+    powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File ".\data\tests\$name.ps1"
+    if ($LASTEXITCODE) { throw "$name failed." }
+}
 ```
 
-Look for `PASS` to confirm adding, editing, unchecking, saving, removing
-and restoring the empty app list.
+Each check should finish with `PASS`. Keep the desktop unlocked for the
+interface checks and leave the temporary windows alone. The checks use
+disposable files, loopback and simulated actions. They do not test hardware,
+real network outages, system shutdown or a live update to Windows Startup.
 
-## Check Git privacy protections
+| Check | Coverage |
+| --- | --- |
+| Smoke | Both launchers, PowerShell parsing, configuration, legacy app groups, dry run, simulated process matching and Windows appearance |
+| Monitor | Simulated Startup in a private test folder, thresholds, all three rules, interruption, recovery, countdowns, internal errors, damaged profiles, event privacy and log rotation |
+| AppEditor | Running-app picker with one test process, synthetic file choices, keyboard focus, edit, selection, save, reset and future app fields |
+| Settings | Appearance simulations, text scaling, loopback and cancellation, damaged and older files, backups, unsaved edits, stale writes and canceled live actions |
+| Launch | Actual batch entry points, one isolated loopback round without Startup, single editor, accessible Save, reopen and exit |
+| Privacy | Staged and outgoing snapshots, identities, local values, credentials, screenshot approvals and unsafe intermediate commits in a disposable repository |
+| Sync | Offline simulated GitHub metadata and two local repositories, reviewed ranges, safe fast-forwards, destination checks, divergence, tag preservation and privacy |
+| Package | Temporary portable build, extraction, exact contents, screenshot decoding, safe defaults, moving the application and collision protection |
 
-In a checkout with Git installed, run the following command to test the
-privacy checks with synthetic hosts and apps in a temporary repository.
+For a matching extracted ZIP, run `Launch.ps1` with `-PortableFolder` pointing
+to the folder containing the monitor and `App`. See [release checks](../docs/Releases.md)
+for the previous-version upgrade test and reviewed-commit build.
+
+## Refresh the manual screenshots
+
+Use an empty output directory outside the checkout. Set `$outputFolder`
+to its full path and run the following command.
 
 ```powershell
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\data\tests\Privacy.ps1
+powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\data\tools\Capture-Screenshots.ps1 -OutputDirectory $outputFolder
 ```
 
-The test checks the staged files and every outgoing commit, including a
-private entry removed in a later commit. It also checks Git identities,
-local settings, credential files and unreadable data.
-
-## Check automatic GitHub sync
-
-In a project checkout, run the following command to test the sync helper.
-
-```powershell
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\data\tests\Sync.ps1
-```
-
-This test uses two temporary Git repositories on your PC. It checks that
-sync can bring in new commits and send a reviewed change. It also checks
-that sync stops for a changed destination, missing hooks, conflicting
-history, local edits or a private file in an earlier commit. Both tests
-run offline and leave your GitHub repository alone.
-
-On each clone, review the hooks and set `git config --local core.hooksPath data/.githooks`
-as described in [AGENTS.md](../../AGENTS.md). The hooks check the launcher
-defaults, reject local runtime files and compare text with hosts and apps
-saved on this PC. They cannot recognize every private value from another
-computer. Review code, examples, tests and commit messages before sharing.
-
-[Return to the JAM Network Watchdog instructions](../../README.md)
+This captures the running editor's client area with an isolated sample
+profile, a real loopback test and simulated dry-run history. Review the
+images for readability, sensitive details and PNG metadata before copying
+them to `docs/screenshots/`. Follow [the project instructions](../../AGENTS.md)
+to approve each exact path and blob. Delete the temporary captures after review.

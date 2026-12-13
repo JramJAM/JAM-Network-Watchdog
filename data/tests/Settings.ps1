@@ -1,0 +1,193 @@
+# Launch Settings in fresh processes with isolated profiles. Never start the monitor.
+param([ValidateSet('Damaged', 'Legacy')][string]$Scenario)
+$ErrorActionPreference = 'Stop'
+if (!$Scenario) {
+    foreach ($case in 'Damaged', 'Legacy') {
+        & powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File $PSCommandPath -Scenario $case
+        if ($LASTEXITCODE) { throw "Settings test failed ($case)." }
+    }
+    return
+}
+Add-Type -AssemblyName System.Windows.Forms
+$editor = Join-Path (Split-Path -Parent $PSScriptRoot) 'watchdog-settings.ps1'
+$originalLocal = $env:LOCALAPPDATA
+$temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+$testFolderName = 'JAM-Network-Watchdog-settings-' + [guid]::NewGuid().ToString('N')
+$sandbox = Join-Path $temp $testFolderName
+$directory = Join-Path $sandbox 'NetworkWatchdog'
+$fixture = Join-Path $directory 'settings.json'
+$probe = [Windows.Forms.Timer]@{ Interval = 180 }
+$check = @{ Step = 'Start'; Error = $null }
+
+function Test-Appearance {
+    $readTheme = (Get-Command Get-WindowsAppearance).ScriptBlock
+    $simulate = @{ Contrast = $false; Scale = 1 }
+    # Scope simulations to this function. Do not change Windows settings.
+    function Get-WindowsAppearance {
+        $theme = & $readTheme $simulate.Contrast
+        $theme.Scale = $simulate.Scale
+        if (!$theme.Contrast) {
+            $theme.Accent = [WatchdogAppearance.NativeTheme]::Readable($theme.Panel,$theme.Panel,$theme.Text,3)
+        }
+        return $theme
+    }
+    foreach ($mode in 'Light','Dark') {
+        $script:preferredMode = $mode
+        Update-WindowsAppearance
+        foreach ($control in $save,$hostBox,$appList,$ruleBox,$historyBox) {
+            if (!$control.AccessibleName -or
+                [WatchdogAppearance.NativeTheme]::Contrast($control.BackColor,$control.ForeColor) -lt 4.5) {
+                throw "Control contrast or accessible name missing for $($control.AccessibleName)."
+            }
+        }
+        if (!$tabs.AccessibleName -or [WatchdogAppearance.NativeTheme]::Contrast($tabs.Surface,$tabs.Ink) -lt 4.5 -or
+            [WatchdogAppearance.NativeTheme]::Contrast($removeApp.BackColor, $removeApp.DisabledInk) -lt 4.5 -or
+            $tabs.Accent -ne (Get-WindowsAppearance).Accent) { throw 'Disabled text or accent did not adapt.' }
+    }
+    $bounds = $title.Bounds
+    $simulate.Scale = 2
+    Update-WindowsAppearance
+    if ($title.PreferredWidth -gt $title.Width -or [Math]::Abs($title.Width - 2 * $bounds.Width) -gt 1 -or
+        $inputs.MAX_FAILS.Bottom -gt $monitor.ClientSize.Height) { throw 'Large text clipped a control.' }
+    $form.AutoScrollPosition = [Drawing.Point]::new(0,9999)
+    $simulate.Scale = 1
+    $simulate.Contrast = $true
+    Update-WindowsAppearance
+    if ($modeButton.Enabled -or $followWindows.Visible -or $title.Bounds -ne $bounds -or
+        $hostBox.ForeColor -ne [Drawing.SystemColors]::WindowText) { throw 'Contrast or scale update failed.' }
+    $script:preferredMode = 'System'
+}
+
+$probe.Add_Tick({
+    try {
+        if ($settingsPath -ne $fixture) { throw 'Profile escaped test directory.' }
+        switch ($check.Step) {
+            'Start' {
+                if (!$dryRun.Checked -or !$editorState.Recover) { throw 'Missing dry-run recovery.' }
+                if ($Scenario -eq 'Damaged') {
+                    Test-Appearance
+                    Update-WindowsAppearance
+                    $testButton.PerformClick()
+                    $testButton.PerformClick()
+                    if ($timer.Enabled -or $testStatus.Text -notlike '*canceled*') { throw 'Host test did not cancel.' }
+                    $check.Step = 'Ping'
+                    $testButton.PerformClick()
+                    return
+                }
+                if ($hostBox.Text -ne 'localhost' -or $appList.Items.Count) { throw 'Legacy host was lost.' }
+                $check.Step = 'Repair'
+            }
+            'Ping' {
+                if ($timer.Enabled) { return }
+                if ($testOutput.Text -notlike '*Reply from 127.0.0.1*') { throw 'Loopback test failed.' }
+                $check.Step = 'Repair'
+            }
+            'Repair' {
+                $check.Step = 'Recover'
+                $save.PerformClick()
+                if ($check.Error) { return }
+                $copies = @(Get-ChildItem -LiteralPath $directory -Filter 'settings.json.recovery-*.bak')
+                if ($copies.Count -ne 1 -or [IO.File]::ReadAllText($copies[0].FullName) -cne $before -or
+                    !(Read-WatchdogSettings).DRY_RUN) { throw 'Repair failed or recovery copy changed.' }
+                if ($Scenario -eq 'Legacy' -and $script:watchdogExtraSettings.Future.Option -ne 7) {
+                    throw 'Unknown setting did not survive migration.'
+                }
+                $savedText = [IO.File]::ReadAllText($fixture)
+                $inputs.MAX_FAILS.Value = 9
+                $check.Step = 'Locked'
+                $reader = [IO.File]::Open($fixture,'Open','Read','Read')
+                try { $save.PerformClick() } finally { $reader.Dispose() }
+                if ($check.Error) { return }
+                if ([IO.File]::ReadAllText($fixture) -cne $savedText -or $inputs.MAX_FAILS.Value -ne 9 -or
+                    @(Get-ChildItem -LiteralPath $directory -Filter '*.tmp').Count) {
+                    throw 'Failed write changed saved data, lost edits or left temporary files.'
+                }
+                $check.Step = 'Retry'
+                $save.PerformClick()
+                if ((Read-WatchdogSettings).MAX_FAILS -ne 9) { throw 'Save did not recover after releasing the file.' }
+                $check.Step = 'Live'
+                $dryRun.Checked = $false
+                $inputs.SHUTDOWN_DELAY_MINUTES.Value = 0
+                $save.PerformClick()
+                if ($check.Error) { return }
+                if (!(Read-WatchdogSettings).DRY_RUN) { throw 'Canceled live settings were saved.' }
+                $dryRun.Checked = $true
+                [IO.File]::WriteAllText($fixture, 'changed elsewhere')
+                $check.Step = 'Stale'
+                $save.PerformClick()
+                if ($check.Error) { return }
+                if ([IO.File]::ReadAllText($fixture) -cne 'changed elsewhere' -or
+                    @(Get-ChildItem -LiteralPath $directory -Filter '*.tmp').Count) { throw 'Stale save overwrote edits or left files.' }
+                $check.Step = 'Unsaved'
+                $close.PerformClick()
+            }
+            'Recover' {
+                if ($details.Text -notlike '*recovery*') { throw 'Missing recovery confirmation.' }
+                $accept.PerformClick()
+            }
+            'Locked' {
+                if ($details.Text -notlike '*edits*') { throw 'Unexpected locked-file message.' }
+                $dismiss.PerformClick()
+            }
+            'Live' {
+                if ($details.Text -notlike '*Closing*immediately*Force shutdown immediately*cancel*') {
+                    throw 'Missing live-action warning.'
+                }
+                $dismiss.PerformClick()
+            }
+            'Stale' {
+                if ($details.Text -notlike '*changed*') { throw 'Missing conflict warning.' }
+                $dismiss.PerformClick()
+            }
+            'Unsaved' {
+                if ($dialog.Text -ne 'Unsaved changes') { throw 'Missing unsaved edits prompt.' }
+                $check.Step = 'Resume'
+                $dismiss.PerformClick()
+            }
+            'Resume' {
+                if (!$form.Visible -or $inputs.SHUTDOWN_DELAY_MINUTES.Value -ne 0) { throw 'Lost changes after cancel.' }
+                $check.Step = 'Discard'
+                $close.PerformClick()
+            }
+            'Discard' {
+                $check.Step = 'Done'
+                $accept.PerformClick()
+            }
+            default { throw 'Unexpected dialog.' }
+        }
+    } catch {
+        $check.Error = $_
+        $probe.Stop()
+        foreach ($window in @([Windows.Forms.Application]::OpenForms)) { $window.Dispose() }
+    }
+})
+
+if (Test-Path -LiteralPath $sandbox) { throw 'Test directory already exists.' }
+try {
+    [void][IO.Directory]::CreateDirectory($directory)
+    $env:LOCALAPPDATA = $sandbox
+    $before = if ($Scenario -eq 'Damaged') { '{broken' } else {
+        @{
+            TARGETS = 'localhost'; HOST_PING_DELAY = 1; NORMAL_INTERVAL = 30; COUNTDOWN_INTERVAL = 5
+            MAX_FAILS = 3; SHUTDOWN_DELAY_MINUTES = 4; CLOSE_APPS = @('SampleGroup')
+            Future = @{ Option = 7 }
+        } | ConvertTo-Json -Depth 5
+    }
+    [IO.File]::WriteAllText($fixture, $before)
+    $probe.Start()
+    . $editor -SkipStartupCheck
+    if ($check.Error) { throw $check.Error }
+    if ($check.Step -ne 'Done') { throw 'Editor closed unexpectedly.' }
+} finally {
+    $probe.Dispose()
+    $env:LOCALAPPDATA = $originalLocal
+    if (Test-Path -LiteralPath $sandbox) {
+        $item = Get-Item -LiteralPath $sandbox
+        if ($item.FullName -ne [IO.Path]::Combine($temp,$testFolderName) -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Unexpected test directory.'
+        }
+        Remove-Item -LiteralPath $item.FullName -Recurse -Force
+        if (Test-Path -LiteralPath $sandbox) { throw 'Test directory remains.' }
+    }
+}
+"PASS: Settings recovery ($Scenario), save safeguards and dialog behavior."

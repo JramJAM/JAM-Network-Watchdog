@@ -10,6 +10,16 @@ $probe = [Windows.Forms.Timer]@{ Interval = 150 }
 $test = @{ Step = 'Start'; Error = $null }
 # Supply just the test process to the running-app picker.
 function Get-Process { [Diagnostics.Process]::GetCurrentProcess() }
+function Assert-TabOrder($window, $controls) {
+    $previous = $controls[0]
+    [void]$previous.Focus()
+    foreach ($next in $controls[1..($controls.Count - 1)]) {
+        if (!$window.SelectNextControl($previous,$true,$true,$true,$false) -or !$next.ContainsFocus) {
+            throw "Unexpected tab order after $($previous.AccessibleName)."
+        }
+        $previous = $next
+    }
+}
 $probe.Add_Tick({
     try {
         if ($settingsPath -ne $fixture -or !$dryRun.Checked) { throw 'Expected isolated dry run.' }
@@ -24,10 +34,16 @@ $probe.Add_Tick({
             if ($hostBox.Text -ne '127.0.0.1' -or $requiredBox.Text -or $appList.Items.Count) {
                 throw 'First run must show only loopback and no apps.'
             }
+            Assert-TabOrder $form @($tabs,$hostBox,$testButton,$testOutput,$ruleBox,$inputs.STARTUP_GRACE_SECONDS,
+                $inputs.HOST_PING_DELAY,$inputs.NORMAL_INTERVAL,$inputs.MAX_FAILS,$reset,$save,$close)
+            $tabs.SelectedTab = $history
+            Assert-TabOrder $form @($tabs,$historyBox,$refresh,$reset)
+            $tabs.SelectedTab = $monitor
             # Saving the Monitoring tab alone should preserve the unseen list.
             $example = Read-WatchdogSettings
             $example.TARGETS = 'localhost'
             $example.CLOSE_APPS = @(@{ Image = 'Example Saved.exe'; Enabled = $true })
+            $script:watchdogAppExtras['Example Saved.exe'] = [ordered]@{ Future = @{ Option = 7 } }
             Set-FormValues $example
             $test.Step = 'Save'
             $save.PerformClick()
@@ -37,6 +53,8 @@ $probe.Add_Tick({
                 throw 'Saving without visiting Failure response lost apps.'
             }
             $tabs.SelectedTab = $response
+            Assert-TabOrder $form @($tabs,$dryRun,$lock,$appList,$addApp,$browseApps,$uncheckApps,
+                $shutdown,$inputs.COUNTDOWN_INTERVAL,$inputs.SHUTDOWN_DELAY_MINUTES,$reset)
             if ($appList.CheckedItems.Count -ne 1 -or $appList.Columns[0].Width -lt 100) {
                 throw 'Saved app is not visible and checked.'
             }
@@ -52,6 +70,7 @@ $probe.Add_Tick({
             if (!$editApp.Enabled -or $appList.SelectedItems[0].Text -ne 'Demo [1].exe') {
                 throw 'Added app was not selected.'
             }
+            $appList.SelectedItems[0].Tag = [ordered]@{ Future = @{ Option = 8 } }
             $appList.SelectedItems[0].Checked = $false
             $test.Step = 'Edit'
             $editApp.PerformClick()
@@ -61,6 +80,8 @@ $probe.Add_Tick({
             $stored = Read-WatchdogSettings
             if ($stored.CLOSE_APPS.Count -ne 4 -or $stored.CLOSE_APPS[3].Enabled -or
                 $stored.CLOSE_APPS[3].Image -cne 'Renamed.exe') { throw 'Edit or save failed.' }
+            if ($script:watchdogAppExtras['Example Saved.exe'].Future.Option -ne 7 -or
+                $script:watchdogAppExtras['Renamed.exe'].Future.Option -ne 8) { throw 'Unchecking or renaming lost app metadata.' }
             Set-FormValues $stored
             if ($appList.CheckedItems.Count -ne 2) { throw 'Lost saved check marks.' }
             foreach ($row in $appList.Items) { $row.Selected = $true }
@@ -81,6 +102,7 @@ $probe.Add_Tick({
             $test.Step = 'Done'
             $close.PerformClick()
         } elseif ($test.Step -eq 'Add') {
+            Assert-TabOrder $dialog @($nameBox,$confirm,$cancel)
             if ('powershell.exe' -notin $nameBox.Items) { throw 'Running process missing.' }
             foreach ($badName in '*.exe', 'EXAMPLE SAVED.EXE') {
                 $nameBox.Text = $badName
@@ -97,14 +119,14 @@ $probe.Add_Tick({
     } catch {
         $test.Error = $_
         $probe.Stop()
-        foreach ($window in @([Windows.Forms.Application]::OpenForms)) { $window.Close() }
+        foreach ($window in @([Windows.Forms.Application]::OpenForms)) { $window.Dispose() }
     }
 })
 try {
     [void][IO.Directory]::CreateDirectory($directory)
     $env:LOCALAPPDATA = $sandbox
     $probe.Start()
-    . $editor
+    . $editor -SkipStartupCheck
     if ($test.Error) { throw $test.Error }
     if ($test.Step -ne 'Done') { throw 'Editor test interrupted.' }
 } finally {
@@ -115,4 +137,4 @@ try {
     if ([IO.Directory]::Exists($sandbox)) { [IO.Directory]::Delete($sandbox) }
     if (Test-Path -LiteralPath $sandbox) { throw "Test directory remains at $sandbox" }
 }
-Write-Output 'PASS: app picker, validation, edit, file selection, check marks, save, remove and reset.'
+Write-Output 'PASS: tab order, picker, validation, edit, file selection, check marks, metadata, save, remove and reset.'

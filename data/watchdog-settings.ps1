@@ -1,14 +1,43 @@
+param([switch]$SkipStartupCheck)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
-. (Join-Path $PSScriptRoot 'watchdog-theme.ps1')
-
 $productName = 'JAM Network Watchdog'
-$watchdogPath = Join-Path (Split-Path -Parent $PSScriptRoot) "$productName.bat"
-$source = [IO.File]::ReadAllText($watchdogPath)
-$config = [regex]::Match($source, '(?ms)^# BEGIN WATCHDOG CONFIGURATION\r?\n(.*?)^# END WATCHDOG CONFIGURATION\s*$')
-if (-not $config.Success) { throw "Could not find the settings definitions in $productName.bat." }
-. ([scriptblock]::Create($config.Groups[1].Value))
+try {
+    . (Join-Path $PSScriptRoot 'watchdog-theme.ps1')
+    $watchdogPath = Join-Path (Split-Path -Parent $PSScriptRoot) "$productName.bat"
+    $source = [IO.File]::ReadAllText($watchdogPath)
+    $config = [regex]::Match($source, '(?ms)^# BEGIN WATCHDOG CONFIGURATION\r?\n(.*?)^# END WATCHDOG CONFIGURATION\s*$')
+    if (!$config.Success) { throw 'Missing settings definitions.' }
+    . ([scriptblock]::Create($config.Groups[1].Value))
+} catch {
+    if ($MyInvocation.InvocationName -eq '.') { throw }
+    [void][Windows.Forms.MessageBox]::Show(
+        'Settings could not start. Extract the entire ZIP again and keep both launchers and their supporting files together.',
+        "$productName Settings", 'OK', 'Error')
+    exit 1
+}
+
+function Get-ContentFingerprint([byte[]]$bytes) {
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try { [Convert]::ToBase64String($hash.ComputeHash($bytes)) }
+    finally { $hash.Dispose() }
+}
+function Get-SettingsRevision {
+    try { Get-ContentFingerprint ([IO.File]::ReadAllBytes($settingsPath)) }
+    catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return '' }
+}
+
+# A second launch brings the existing editor for this Windows profile to the front.
+$profileKey = Get-ContentFingerprint ([Text.Encoding]::Unicode.GetBytes($watchdogDirectory.ToUpperInvariant()))
+$firstEditor = $false
+$activateEditor = [Threading.EventWaitHandle]::new($false, 'AutoReset',
+    ('Local\NetworkWatchdog.Settings.' + $profileKey.Replace('/', '_')), [ref]$firstEditor)
+if (!$firstEditor) {
+    [void]$activateEditor.Set()
+    $activateEditor.Dispose()
+    return
+}
 
 $appearancePath = Join-Path $watchdogDirectory 'appearance.txt'
 $savedMode = Get-Content -LiteralPath $appearancePath -Raw -ErrorAction SilentlyContinue
@@ -20,27 +49,45 @@ function Write-SettingsFile([string]$path, [string]$content) {
     $temporary = $path + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
     try {
         [IO.File]::WriteAllText($temporary, $content)
+        if ([IO.File]::ReadAllText($temporary) -cne $content) { throw 'The temporary file could not be verified.' }
+        if ($path -eq $settingsPath) {
+            $revision = Get-SettingsRevision
+            if ($null -eq $editorState.Revision -or $revision -cne $editorState.Revision) {
+                throw [InvalidOperationException]::new('Settings changed or could not be read. Copy any edits you need, then reopen Settings.')
+            }
+            if ($editorState.Recover -and $revision) {
+                $backup = $path + '.recovery-' + [guid]::NewGuid().ToString('N') + '.bak'
+                [IO.File]::Copy($path, $backup)
+                if ((Get-ContentFingerprint ([IO.File]::ReadAllBytes($backup))) -cne $revision) {
+                    throw 'Could not verify the recovery copy.'
+                }
+            }
+            $nextRevision = Get-ContentFingerprint ([IO.File]::ReadAllBytes($temporary))
+        }
         try { [IO.File]::Move($temporary, $path) }
         catch [IO.IOException] {
-            if (-not [IO.File]::Exists($path)) { throw }
+            if (-not [IO.File]::Exists($path) -or ($path -eq $settingsPath -and
+                (!$revision -or (Get-SettingsRevision) -cne $revision))) { throw }
             [IO.File]::Replace($temporary, $path, [NullString]::Value)
         }
+        if ($path -eq $settingsPath) { $editorState.Revision = $nextRevision }
     } finally { [IO.File]::Delete($temporary) }
 }
 
+$previousDpiContext = [WatchdogAppearance.NativeTheme]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))
 $form = [Windows.Forms.Form]@{
     Text = "$productName Settings"
-    ClientSize = [Drawing.Size]::new(650, 646)
+    ClientSize = [Drawing.Size]::new(650, 686)
     FormBorderStyle = 'FixedDialog'
     MaximizeBox = $false
     StartPosition = 'CenterScreen'
-    AutoScaleMode = 'Dpi'
-    Font = [Drawing.Font]::new([Drawing.SystemFonts]::MessageBoxFont.FontFamily, 10)
+    AutoScaleMode = 'None'
 }
 
 function Add-Label($parent, $caption, $x, $y, $width, $height) {
     $label = [WatchdogAppearance.Label]@{
         Text = $caption
+        UseMnemonic = $false
         Location = [Drawing.Point]::new($x, $y)
         Size = [Drawing.Size]::new($width, $height)
     }
@@ -48,8 +95,11 @@ function Add-Label($parent, $caption, $x, $y, $width, $height) {
     return $label
 }
 function Add-Button($parent, $caption, $x, $y, $width) {
-    $button = [Windows.Forms.Button]@{
+    $button = [WatchdogAppearance.Button]@{
         Text = $caption
+        AccessibleName = $caption
+        AccessibleRole = 'PushButton'
+        AccessibleDefaultActionDescription = 'Press'
         Location = [Drawing.Point]::new($x, $y)
         Size = [Drawing.Size]::new($width, 32)
         UseVisualStyleBackColor = $true
@@ -71,25 +121,27 @@ function Add-TextBox($parent, $name, $x, $y, $width, $height) {
 function Add-CheckBox($parent, $caption, $x, $y) {
     $box = [Windows.Forms.CheckBox]@{
         Text = $caption
+        AccessibleName = $caption
+        AccessibleRole = 'CheckButton'
         Location = [Drawing.Point]::new($x, $y)
         Size = [Drawing.Size]::new(550, 27)
     }
     $parent.Controls.Add($box)
     return $box
 }
+function Set-TabOrder([Windows.Forms.Control[]]$controls) {
+    for ($index = 0; $index -lt $controls.Length; $index++) { $controls[$index].TabIndex = $index }
+}
 
 $title = Add-Label $form $productName 20 14 388 34
-$title.Font = [Drawing.Font]::new([Drawing.SystemFonts]::MessageBoxFont.FontFamily, 18, [Drawing.FontStyle]::Bold)
 $modeTip = [Windows.Forms.ToolTip]::new()
-$symbolFont = [Drawing.Font]::new('Segoe MDL2 Assets', 13)
 $followWindows = Add-Button $form 'Follow Windows' 418 15 156
 $modeButton = Add-Button $form '' 584 15 46
-$modeButton.Font = $symbolFont
 function Set-ColorMode([string]$nextMode) {
     try {
         Write-SettingsFile $appearancePath $nextMode
     } catch {
-        Show-SettingsError "Could not save the color mode. $($_.Exception.Message)"
+        Show-SettingsError 'Check that your local settings folder is writable and has space for the appearance preference.'
         return
     }
     $script:preferredMode = $nextMode
@@ -102,7 +154,8 @@ $modeButton.Add_Click({
 })
 $tabs = [WatchdogAppearance.Tabs]@{
     Location = [Drawing.Point]::new(20, 58)
-    Size = [Drawing.Size]::new(610, 486)
+    Size = [Drawing.Size]::new(610, 526)
+    AccessibleName = 'Settings pages'
 }
 $form.Controls.Add($tabs)
 $monitor = [Windows.Forms.TabPage]::new('Monitoring')
@@ -144,7 +197,7 @@ foreach ($field in $watchdogNumbers) {
     } else {
         $page = $monitor
         $y = $monitorY
-        $monitorY += 26
+        $monitorY += 32
     }
     $null = Add-Label $page $field.Label 16 ($y + 2) 390 24
     $inputBox = [Windows.Forms.NumericUpDown]@{
@@ -185,17 +238,24 @@ $modeTip.SetToolTip($addApp, 'Type an .exe name or choose a running process.')
 $modeTip.SetToolTip($browseApps, 'Add one or more .exe files by name.')
 $shutdown = Add-CheckBox $response 'Schedule a forced shutdown' 16 327
 
-$null = Add-Label $history 'Latest events from monitoring, failure responses, and recovery.' 16 15 568 27
-$historyBox = Add-TextBox $history "$productName event history" 16 48 568 350
+$null = Add-Label $history 'Host and app numbers refer to the lists when monitoring started.' 16 15 568 27
+$historyBox = Add-TextBox $history "$productName event history" 16 48 568 382
 $historyBox.ReadOnly = $true
-$refresh = Add-Button $history 'Refresh' 16 409 102
-$historyStatus = Add-Label $history '' 129 416 455 23
+$refresh = Add-Button $history 'Refresh' 16 441 102
+$historyStatus = Add-Label $history '' 129 448 455 23
 
-$status = Add-Label $form "Saved settings take effect when $productName restarts." 20 550 610 22
-$startupStatus = Add-Label $form '' 20 573 610 24
-$reset = Add-Button $form 'Restore defaults' 20 603 145
-$save = Add-Button $form 'Save' 441 603 89
-$close = Add-Button $form 'Close' 541 603 89
+$status = Add-Label $form "Saved settings take effect when $productName restarts." 20 590 610 22
+$startupStatus = Add-Label $form '' 20 613 610 24
+$reset = Add-Button $form 'Restore defaults' 20 643 145
+$save = Add-Button $form 'Save' 441 643 89
+$close = Add-Button $form 'Close' 541 643 89
+Set-TabOrder @($followWindows,$modeButton,$tabs,$reset,$save,$close)
+Set-TabOrder @($hostBox,$testButton,$testOutput,$ruleBox,$requiredBox,$inputs.STARTUP_GRACE_SECONDS,
+    $inputs.HOST_PING_DELAY,$inputs.NORMAL_INTERVAL,$inputs.MAX_FAILS)
+Set-TabOrder @($dryRun,$lock,$appList,$addApp,$browseApps,$editApp,$removeApp,$uncheckApps,
+    $shutdown,$inputs.COUNTDOWN_INTERVAL,$inputs.SHUTDOWN_DELAY_MINUTES)
+Set-TabOrder @($historyBox,$refresh)
+$form.ActiveControl = $tabs
 $form.CancelButton = $close
 $close.DialogResult = 'Cancel'
 
@@ -217,7 +277,8 @@ function Update-AppControls {
     $editApp.Enabled = $appList.SelectedItems.Count -eq 1
     $removeApp.Enabled = $appList.SelectedItems.Count -gt 0
     $uncheckApps.Enabled = $appList.Items.Count -gt 0
-    $appList.Columns[0].Width = -2
+    $appList.Columns[0].Width = -1
+    $appList.Columns[0].Width = [Math]::Max($appList.Columns[0].Width, $appList.ClientSize.Width - 2)
 }
 function Add-AppItem([string]$Image, [bool]$Enabled) {
     $item = [Windows.Forms.ListViewItem]::new($Image)
@@ -252,7 +313,6 @@ function Show-AppEditor($item) {
         MaximizeBox = $false
         MinimizeBox = $false
         ClientSize = [Drawing.Size]::new(460, 175)
-        Font = $form.Font
     }
     try {
         $null = Add-Label $dialog 'Type an .exe file name or choose a running process.' 16 15 428 24
@@ -272,12 +332,14 @@ function Show-AppEditor($item) {
         }
         $nameBox.Items.AddRange([object[]]@($running | Sort-Object -Unique))
         if ($item) { $nameBox.Text = $item.Text }
-        $hint = Add-Label $dialog 'Use the name from Task Manager > Details, for example notepad.exe.' 16 77 428 42
+        $hint = Add-Label $dialog 'Use the file name shown in Task Manager under Details.' 16 77 428 42
         $confirm = Add-Button $dialog $(if ($item) { 'Apply' } else { 'Add' }) 254 127 90
         $cancel = Add-Button $dialog 'Cancel' 354 127 90
         $cancel.DialogResult = 'Cancel'
         $dialog.AcceptButton = $confirm
         $dialog.CancelButton = $cancel
+        Set-TabOrder @($nameBox,$confirm,$cancel)
+        $dialog.ActiveControl = $nameBox
         $confirm.Add_Click({
             $image = $nameBox.Text.Trim()
             $existing = Find-AppItem $image
@@ -289,7 +351,7 @@ function Show-AppEditor($item) {
                 $dialog.DialogResult = 'OK'
             }
         })
-        $dialog.Add_Load({ $script:appearanceKey = ''; Update-WindowsAppearance })
+        Initialize-DialogAppearance $dialog
         if ($dialog.ShowDialog($form) -eq 'OK') {
             $image = $nameBox.Text.Trim()
             if ($item) {
@@ -301,6 +363,8 @@ function Show-AppEditor($item) {
             Select-AppItem $item
             $status.Text = 'App list changed. Click Save to apply it.'
         }
+    } catch {
+        Show-SettingsError 'The app editor could not open. Try Browse to choose app files instead.'
     } finally { $dialog.Dispose() }
 }
 function Add-AppFiles([string[]]$names) {
@@ -336,6 +400,8 @@ $browseApps.Add_Click({
     }
     try {
         if ($picker.ShowDialog($form) -eq 'OK') { Add-AppFiles $picker.SafeFileNames }
+    } catch {
+        Show-SettingsError 'Windows could not open the file picker. Use Add app to enter a file name.'
     } finally { $picker.Dispose() }
 })
 $removeApp.Add_Click({
@@ -359,7 +425,8 @@ function Set-FormValues($values) {
     try {
         $appList.Items.Clear()
         foreach ($app in $values.CLOSE_APPS) {
-            $null = Add-AppItem $app.Image $app.Enabled
+            $item = Add-AppItem $app.Image $app.Enabled
+            $item.Tag = $script:watchdogAppExtras[$app.Image]
         }
     } finally { $appList.EndUpdate() }
     Update-AppControls
@@ -370,25 +437,9 @@ function Set-FormValues($values) {
     Update-ShutdownControls
 }
 function Update-EventHistory {
-    $recent = [Collections.Generic.Queue[string]]::new()
     try {
-        foreach ($file in ($eventPath + '.1'), $eventPath) {
-            try {
-                $stream = [IO.File]::Open($file, 'Open', 'Read', ('ReadWrite, Delete'))
-            } catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] {
-                continue
-            }
-            try {
-                $reader = [IO.StreamReader]::new($stream)
-                try {
-                    while ($null -ne ($line = $reader.ReadLine())) {
-                        if ($recent.Count -ge 250) { [void]$recent.Dequeue() }
-                        $recent.Enqueue($line)
-                    }
-                } finally { $reader.Dispose() }
-            } finally { $stream.Dispose() }
-        }
-        $historyBox.Lines = $recent.ToArray()
+        $recent = [WatchdogAppearance.RecentEvents]::Read($eventPath)
+        $historyBox.Lines = $recent
         $historyBox.SelectionStart = $historyBox.TextLength
         $historyBox.ScrollToCaret()
         $historyStatus.Text = if ($recent.Count) {
@@ -401,36 +452,108 @@ function Update-EventHistory {
     }
 }
 
+function Get-FormValues {
+    $values = [ordered]@{
+        TARGETS = $hostBox.Text
+        FAILURE_RULE = $ruleKeys[$ruleBox.SelectedIndex]
+        REQUIRED_HOSTS = $requiredBox.Text
+        DRY_RUN = $dryRun.Checked
+        LOCK_WORKSTATION = $lock.Checked
+        SCHEDULE_SHUTDOWN = $shutdown.Checked
+        CLOSE_APPS = @(Get-AppEntries)
+    }
+    foreach ($field in $watchdogNumbers) { $values[$field.Key] = $inputs[$field.Key].Value }
+    return $values
+}
+function Merge-AdditionalFields($values, $additional) {
+    if ($null -eq $additional) { return }
+    foreach ($field in $additional.GetEnumerator()) {
+        if (!$values.Contains($field.Key)) { $values[$field.Key] = $field.Value }
+    }
+}
+function Confirm-SettingsChange($values) {
+    $warnings = @()
+    if ($editorState.Recover) {
+        $warnings += 'The original settings will be copied to a private recovery file before replacement. Check your hosts and apps first.'
+    }
+    if (!$values.DRY_RUN) {
+        $images = @($values.CLOSE_APPS | Where-Object Enabled | ForEach-Object Image)
+        if ($values.LOCK_WORKSTATION -or $values.SCHEDULE_SHUTDOWN -or $images.Count) {
+            $warnings += 'The next monitor will run live. Closing its window can trigger these actions immediately. Unsaved work may be lost.'
+            if ($values.LOCK_WORKSTATION) { $warnings += 'Lock the workstation.' }
+            if ($values.SCHEDULE_SHUTDOWN) {
+                $delay = if ($values.SHUTDOWN_DELAY_MINUTES) { "after $($values.SHUTDOWN_DELAY_MINUTES) minutes" } else { 'immediately' }
+                $warnings += "Force shutdown $delay. At startup the monitor can also cancel a pending Windows shutdown."
+            }
+            if ($images.Count) { $warnings += "Force-close every matching instance of " + ($images -join ', ') }
+        }
+    }
+    if (!$warnings.Count) { return $true }
+    return Show-SettingsNotice 'Review before saving' ($warnings -join [Environment]::NewLine) 'Save settings'
+}
+function Confirm-DiscardEdits {
+    if ((Get-FormValues | ConvertTo-Json -Depth 5 -Compress) -ceq $editorState.Saved) { return $true }
+    return Show-SettingsNotice 'Unsaved changes' 'Discard the changes you have made since the last save?' 'Discard'
+}
+
 $ruleBox.Add_SelectedIndexChanged({ Update-RuleControls })
 $shutdown.Add_CheckedChanged({ Update-ShutdownControls })
 $refresh.Add_Click({ Update-EventHistory })
-$tabs.Add_SelectedIndexChanged({ if ($tabs.SelectedTab -eq $history) { Update-EventHistory } })
-$reset.Add_Click({ Set-FormValues $watchdogDefaults; $status.Text = 'Defaults loaded. Click Save to apply them.' })
-$save.Add_Click({
-    try {
-        $values = @{
-            TARGETS = $hostBox.Text
-            FAILURE_RULE = $ruleKeys[$ruleBox.SelectedIndex]
-            REQUIRED_HOSTS = $requiredBox.Text
-            DRY_RUN = $dryRun.Checked
-            LOCK_WORKSTATION = $lock.Checked
-            SCHEDULE_SHUTDOWN = $shutdown.Checked
-            CLOSE_APPS = @(Get-AppEntries)
-        }
-        foreach ($field in $watchdogNumbers) {
-            $values[$field.Key] = $inputs[$field.Key].Value
-        }
-        $validated = ConvertTo-WatchdogSettings $values
-        Write-SettingsFile $settingsPath ($validated | ConvertTo-Json -Depth 4)
-        $status.Text = "Saved. Changes take effect when $productName restarts."
-    } catch {
-        Show-SettingsError $_.Exception.Message
+$tabs.Add_SelectedIndexChanged({
+    if ($tabs.SelectedTab -eq $history) { Update-EventHistory }
+    elseif ($tabs.SelectedTab -eq $response) { Update-AppControls }
+})
+$reset.Add_Click({
+    if (Confirm-DiscardEdits) {
+        Set-FormValues $watchdogDefaults
+        $status.Text = 'Defaults loaded. Click Save to apply them.'
     }
+})
+$form.Add_FormClosing({
+    param($sender, $eventArgs)
+    # WinForms reports None for a dialog-result button, including Escape.
+    if ([string]$eventArgs.CloseReason -in 'None','UserClosing' -and !(Confirm-DiscardEdits)) {
+        $eventArgs.Cancel = $true
+        $sender.DialogResult = 'None'
+    }
+})
+$save.Add_Click({
+    $save.Enabled = $false
+    try {
+        $values = Get-FormValues
+        try { $validated = ConvertTo-WatchdogSettings $values }
+        catch { Show-SettingsError $_.Exception.Message; return }
+        if (!(Confirm-SettingsChange $validated)) { return }
+        Merge-AdditionalFields $validated $editorState.Extra
+        # Row metadata follows edits and check marks, never a removed name.
+        for ($i = 0; $i -lt $appList.Items.Count; $i++) {
+            Merge-AdditionalFields $validated.CLOSE_APPS[$i] $appList.Items[$i].Tag
+        }
+        Write-SettingsFile $settingsPath ($validated | ConvertTo-Json -Depth 100)
+        $editorState.Saved = $values | ConvertTo-Json -Depth 5 -Compress
+        $status.Text = if ($editorState.Recover) {
+            'Saved. A recovery copy is in your local NetworkWatchdog folder.'
+        } else { "Saved. Changes take effect when $productName restarts." }
+        $editorState.Recover = $false
+    } catch [InvalidOperationException] {
+        Show-SettingsError 'Settings changed or could not be read. Copy any edits you need, then reopen Settings.'
+    } catch {
+        Show-SettingsError 'Your edits are still here. Check the local settings folder permissions and free space, then try saving again.'
+    } finally { $save.Enabled = $true }
 })
 
 $hostTest = @{ Names = @(); Index = 0; Task = $null; Ping = $null }
 $timer = [Windows.Forms.Timer]@{ Interval = 75 }
+function Stop-HostTest($message) {
+    $timer.Stop()
+    if ($hostTest.Ping) { $hostTest.Ping.Dispose() }
+    $hostTest.Task = $null
+    $hostTest.Ping = $null
+    $testButton.Text = $testButton.AccessibleName = 'Test hosts'
+    $testStatus.Text = $message
+}
 $testButton.Add_Click({
+    if ($timer.Enabled) { Stop-HostTest 'Host test canceled.'; return }
     $testOutput.Clear()
     try {
         $hostTest.Names = @(ConvertTo-WatchdogHosts $hostBox.Text)
@@ -440,30 +563,35 @@ $testButton.Add_Click({
         return
     }
     $hostTest.Index = 0
-    $testButton.Enabled = $false
+    $testButton.Text = $testButton.AccessibleName = 'Cancel test'
     $testStatus.Text = 'Testing hosts...'
     $timer.Start()
 })
 $timer.Add_Tick({
     if ($hostTest.Index -ge $hostTest.Names.Count) {
-        $timer.Stop()
-        $testButton.Enabled = $true
-        $testStatus.Text = 'Host test complete.'
+        Stop-HostTest 'Host test complete.'
         return
     }
     $name = $hostTest.Names[$hostTest.Index]
     $result = 'No reply or name could not be resolved.'
     try {
         if ($null -eq $hostTest.Task) {
+            $testStatus.Text = 'Testing host {0} of {1}...' -f ($hostTest.Index + 1), $hostTest.Names.Count
+            $hostTest.Elapsed = [Diagnostics.Stopwatch]::StartNew()
             $hostTest.Ping = [Net.NetworkInformation.Ping]::new()
             $hostTest.Task = $hostTest.Ping.SendPingAsync($name, 5000)
         }
-        if (-not $hostTest.Task.IsCompleted) { return }
-        $reply = $hostTest.Task.GetAwaiter().GetResult()
-        $result = if ($reply.Status -eq 'Success') {
-            "Reply from $($reply.Address) in $($reply.RoundtripTime) ms."
+        if (!$hostTest.Task.IsCompleted) {
+            # DNS resolution is outside Ping's reply timeout.
+            if ($hostTest.Elapsed.ElapsedMilliseconds -lt 10000) { return }
+            $result = 'Timed out waiting for a reply or name resolution.'
         } else {
-            "No reply ($($reply.Status))."
+            $reply = $hostTest.Task.GetAwaiter().GetResult()
+            $result = if ($reply.Status -eq 'Success') {
+                "Reply from $($reply.Address) in $($reply.RoundtripTime) ms."
+            } else {
+                "No reply ($($reply.Status))."
+            }
         }
     } catch {}
     if ($hostTest.Ping) { $hostTest.Ping.Dispose() }
@@ -473,8 +601,12 @@ $timer.Add_Tick({
     $testOutput.AppendText(('{0}  {1}' -f $name, $result) + [Environment]::NewLine)
 })
 
+$editorState = @{ Revision = $null; Recover = $false; Extra = @{} }
 try {
+    $editorState.Revision = Get-SettingsRevision
     Set-FormValues (Read-WatchdogSettings)
+    $editorState.Recover = $script:legacyAppSelection
+    $editorState.Extra = $script:watchdogExtraSettings
     if ($script:missingAppGroups) {
         $status.Text = 'Older app groups unavailable. Dry run is on. Choose apps again before saving.'
     } elseif ([IO.File]::Exists($settingsPath)) {
@@ -483,9 +615,11 @@ try {
 } catch {
     Set-FormValues $watchdogDefaults
     $dryRun.Checked = $true
-    $status.Text = 'Saved settings could not be read. Dry-run defaults are shown.'
+    $editorState.Recover = $true
+    $status.Text = 'Saved settings could not be read. Review dry-run defaults and save to repair.'
 }
-$startupFolder = [Environment]::GetFolderPath('Startup', 'DoNotVerify')
+$editorState.Saved = Get-FormValues | ConvertTo-Json -Depth 5 -Compress
+$startupFolder = if (!$SkipStartupCheck) { [Environment]::GetFolderPath('Startup', 'DoNotVerify') }
 if ($startupFolder) {
     $startupCopy = Join-Path $startupFolder "$productName.bat"
     $legacyCopy = Join-Path $startupFolder 'watchdog.bat'
@@ -502,14 +636,22 @@ if ($startupFolder) {
 # Poll on the UI thread, including during modal dialogs, so changes also reach
 # controls on inactive tabs without disturbing the editor's current values.
 $appearanceTimer = [Windows.Forms.Timer]@{ Interval = 750 }
-$appearanceTimer.Add_Tick({ Update-WindowsAppearance })
-$form.Add_Load({ Update-WindowsAppearance; $appearanceTimer.Start() })
+$appearanceTimer.Add_Tick({
+    if ($activateEditor.WaitOne(0)) {
+        if ($form.WindowState -eq 'Minimized') { $form.WindowState = 'Normal' }
+        [Windows.Forms.Application]::OpenForms[([Windows.Forms.Application]::OpenForms.Count - 1)].Activate()
+    }
+    Update-WindowsAppearance
+})
+Initialize-DialogAppearance $form
+$form.Add_Load({ $appearanceTimer.Start() })
 try { [void]$form.ShowDialog() }
 finally {
     $appearanceTimer.Dispose()
+    $activateEditor.Dispose()
     $timer.Dispose()
     if ($hostTest.Ping) { $hostTest.Ping.Dispose() }
     $form.Dispose()
     $modeTip.Dispose()
-    $symbolFont.Dispose()
+    [void][WatchdogAppearance.NativeTheme]::SetThreadDpiAwarenessContext($previousDpiContext)
 }

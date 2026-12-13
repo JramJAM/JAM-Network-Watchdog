@@ -11,7 +11,9 @@ if (!$batch.Contains("[IO.Path]::Combine(`$startup, 'JAM Network Watchdog.bat')"
     !$batch.Contains('if (-not [IO.File]::Exists($startupCopy) -and -not [IO.File]::Exists($legacyCopy))')) {
     throw 'Startup must recognize both launcher names before creating a copy.'
 }
-if (!$launcher.Contains('"%~dp0data\watchdog-settings.ps1"')) { throw 'Settings launcher target changed.' }
+if (!$launcher.Contains('%~dp0data\watchdog-settings.ps1') -or !$launcher.Contains('%~dp0watchdog-settings.ps1')) {
+    throw 'Settings launcher target changed.'
+}
 foreach ($file in 'watchdog-settings.ps1', 'watchdog-theme.ps1') {
     [void][scriptblock]::Create([IO.File]::ReadAllText((Join-Path $dataDirectory $file)))
 }
@@ -112,7 +114,9 @@ try {
     $state = [Management.Automation.PSSerializer]::Deserialize([Management.Automation.PSSerializer]::Serialize($many, 5))
     if ($state.DRY_RUN -ne $true) { throw 'Expected dry run.' }
     Invoke-WatchdogResponse $state
-    $expected = $apps | Where-Object Enabled | ForEach-Object { "Dry run: would force-close $($_.Image)." }
+    $expected = for ($index = 0; $index -lt $apps.Count; $index++) {
+        if ($apps[$index].Enabled) { "Dry run: would force-close app #$($index + 1)." }
+    }
     if (($events -join "`n") -cne ($expected -join "`n")) { throw 'Dry run did not match the enabled apps.' }
     $events.Clear()
     $state.CLOSE_APPS = @()

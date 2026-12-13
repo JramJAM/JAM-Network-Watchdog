@@ -7,8 +7,7 @@ function Get-WindowsColor($role) {
     return [Drawing.Color]::FromArgb($color.R, $color.G, $color.B)
 }
 
-function Get-WindowsAppearance {
-    $contrast = [Windows.Forms.SystemInformation]::HighContrast
+function Get-WindowsAppearance([bool]$contrast = [Windows.Forms.SystemInformation]::HighContrast) {
     $background = Get-WindowsColor Background
     $foreground = Get-WindowsColor Foreground
     $windowsDark = $foreground.GetBrightness() -gt $background.GetBrightness()
@@ -37,6 +36,10 @@ function Get-WindowsAppearance {
             [WatchdogAppearance.NativeTheme]::Tint($panel, $foreground, 5))
         $border = [WatchdogAppearance.NativeTheme]::Tint($panel, $foreground, 42)
     }
+    if (!$contrast) {
+        $accent = [WatchdogAppearance.NativeTheme]::Readable($panel, $accent, $foreground, 3)
+        $border = [WatchdogAppearance.NativeTheme]::Readable($panel, $border, $foreground, 3)
+    }
     return @{
         Dark = $dark; SwitchDark = $($contrast -and $windowsDark -or $dark)
         Contrast = $contrast; Panel = $panel; Input = $inputColor
@@ -50,9 +53,10 @@ function Get-WindowsAppearance {
 function Set-ControlAppearance($control, $theme) {
     $control.BackColor = $theme.Panel
     $control.ForeColor = $theme.Text
-    if ($control -is [WatchdogAppearance.Label]) {
+    if ($control -is [WatchdogAppearance.Label] -or $control -is [WatchdogAppearance.Button]) {
         $control.DisabledInk = if ($theme.Contrast) { [Drawing.SystemColors]::GrayText } else {
-            [WatchdogAppearance.NativeTheme]::Tint($theme.Panel,$theme.Text,65)
+            $subtle = [WatchdogAppearance.NativeTheme]::Tint($theme.Panel,$theme.Text,65)
+            [WatchdogAppearance.NativeTheme]::Readable($theme.Panel, $subtle, $theme.Text, 4.5)
         }
     }
     if ($control -is [Windows.Forms.TextBoxBase] -or $control -is [Windows.Forms.UpDownBase] -or
@@ -63,8 +67,26 @@ function Set-ControlAppearance($control, $theme) {
     if ($control -is [Windows.Forms.ButtonBase]) {
         $control.FlatStyle = if ($theme.Contrast) { 'System' } else { 'Flat' }
         $control.FlatAppearance.BorderColor = $theme.Border
-        if ($control -is [Windows.Forms.Button] -and $control -eq $save -and !$theme.Contrast) {
-            $control.FlatAppearance.BorderColor = $theme.Accent
+        if ($control -is [WatchdogAppearance.Button] -and !$theme.Contrast) {
+            $control.FocusInk = $theme.Text
+            if ($control -eq $save) {
+                $control.BackColor = $theme.Accent
+                $control.FlatAppearance.BorderColor = $theme.Accent
+                if ([WatchdogAppearance.NativeTheme]::Contrast($theme.Accent, $theme.Text) -lt 4.5) {
+                    $control.ForeColor = Get-WindowsColor Background
+                    if ([WatchdogAppearance.NativeTheme]::Contrast($theme.Accent, $control.ForeColor) -lt 4.5) {
+                        $control.ForeColor = Get-WindowsColor Foreground
+                    }
+                }
+                $control.FocusInk = $control.ForeColor
+            }
+            foreach ($state in 'MouseOverBackColor','MouseDownBackColor') {
+                $amount = if ($state -eq 'MouseOverBackColor') { 7 } else { 13 }
+                $color = [WatchdogAppearance.NativeTheme]::Tint($control.BackColor,$control.ForeColor,$amount)
+                $control.FlatAppearance.$state = if ([WatchdogAppearance.NativeTheme]::Contrast($color,$control.ForeColor) -ge 4.5) {
+                    $color
+                } else { $control.BackColor }
+            }
         }
     }
     if ($control -is [WatchdogAppearance.Tabs]) {
@@ -73,6 +95,7 @@ function Set-ControlAppearance($control, $theme) {
         $control.Accent = $theme.Accent
     }
     if ($control -is [Windows.Forms.Form]) {
+        [WatchdogAppearance.NativeTheme]::Child($control,$theme.Dark)
         [WatchdogAppearance.NativeTheme]::Frame($control,$theme.Dark,$theme.Effects)
     } else {
         [WatchdogAppearance.NativeTheme]::Child($control,$theme.Dark)
@@ -83,6 +106,12 @@ function Set-ControlAppearance($control, $theme) {
     $control.Invalidate()
 }
 
+function Initialize-DialogAppearance($window) {
+    $window.Tag = [WatchdogAppearance.DialogLayout]::new($window)
+    $window.Add_Load({ $script:appearanceKey = ''; Update-WindowsAppearance })
+    $window.Add_Disposed({ $this.Tag.Dispose() })
+}
+
 function Update-WindowsAppearance {
     $theme = Get-WindowsAppearance
     $followWindows.Visible = !$theme.Contrast -and $script:preferredMode -ne 'System'
@@ -90,6 +119,13 @@ function Update-WindowsAppearance {
         $value = $theme[$_]
         if ($value -is [Drawing.Color]) { $value.ToArgb() } else { [string]$value }
     }) -join '|'
+    $key += "|$script:preferredMode"
+    $windows = @([Windows.Forms.Application]::OpenForms | Where-Object {
+        $_.Tag -is [WatchdogAppearance.DialogLayout] -and $_.WindowState -ne 'Minimized'
+    })
+    foreach ($window in $windows) {
+        $key += "|$([Windows.Forms.Screen]::FromControl($window).WorkingArea)|$([WatchdogAppearance.NativeTheme]::GetDpiForWindow($window.Handle))"
+    }
     if ($key -eq $script:appearanceKey) { return }
     $script:appearanceKey = $key
     $modeButton.Enabled = !$theme.Contrast
@@ -98,49 +134,43 @@ function Update-WindowsAppearance {
         elseif ($theme.Dark) { 'Switch to light mode' } else { 'Switch to dark mode' }
     $modeButton.AccessibleName = $action
     $modeTip.SetToolTip($modeButton, $action)
-    [WatchdogAppearance.NativeTheme]::Menus($theme.Contrast, $theme.Dark)
-    foreach ($window in @([Windows.Forms.Application]::OpenForms)) {
+    [WatchdogAppearance.NativeTheme]::Menus($theme.Contrast, $script:preferredMode -eq 'System', $theme.Dark)
+    foreach ($window in $windows) {
+        if ($window -eq $form) {
+            $window.Tag.Fit($window, $theme.Family, $theme.Scale, $title, $modeButton)
+        } else {
+            $window.Tag.Fit($window, $theme.Family, $theme.Scale, $null, $null)
+        }
         Set-ControlAppearance $window $theme
-        if (!$window.Tag) {
-            $window.Tag = @{ Scale = [single]1; Size = $window.ClientSize }
-        }
-        $previousScale = $window.Tag.Scale
-        if ($previousScale -ne $theme.Scale) {
-            $window.AutoScrollPosition = [Drawing.Point]::Empty
-            $ratio = $theme.Scale / $previousScale
-            $window.Scale([Drawing.SizeF]::new($ratio,$ratio))
-            $desired = [Drawing.Size]::new($window.Tag.Size.Width * $theme.Scale, $window.Tag.Size.Height * $theme.Scale)
-            $work = [Windows.Forms.Screen]::FromControl($window).WorkingArea
-            $window.AutoScroll = $true
-            $window.AutoScrollMinSize = $desired
-            $window.ClientSize = [Drawing.Size]::new([Math]::Min($desired.Width,$work.Width - 28), [Math]::Min($desired.Height,$work.Height - 60))
-            $window.Top = [Math]::Max($work.Top, [Math]::Min($window.Top,$work.Bottom - $window.Height))
-            $window.Left = [Math]::Max($work.Left, [Math]::Min($window.Left,$work.Right - $window.Width))
-        }
-        $window.Tag.Scale = $theme.Scale
-        if ($window.Font.Name -ne $theme.Family -or $window.Font.Size -ne (10 * $theme.Scale)) {
-            $window.Font = [Drawing.Font]::new($theme.Family,10 * $theme.Scale)
-        }
-        if ($window -eq $form -and ($title.Font.Name -ne $theme.Family -or $title.Font.Size -ne (18 * $theme.Scale))) {
-            $title.Font = [Drawing.Font]::new($theme.Family,18 * $theme.Scale,[Drawing.FontStyle]::Bold)
-        }
+        if ($window -eq $form) { Update-AppControls }
     }
 }
 
-function Show-SettingsError([string]$message) {
+function Show-SettingsNotice([string]$caption, [string]$message, [string]$action) {
+    $height = if ($message.Length -gt 160) { 215 } else { 92 }
     $dialog = [Windows.Forms.Form]@{
-        Text = 'Could not save settings'; StartPosition = 'CenterParent'
+        Text = $caption; StartPosition = 'CenterParent'
         FormBorderStyle = 'FixedDialog'; MinimizeBox = $false; MaximizeBox = $false
-        Font = $form.Font; ClientSize = [Drawing.Size]::new(430,145)
+        ClientSize = [Drawing.Size]::new(470, $height + 78)
     }
-    $icon = [Windows.Forms.PictureBox]@{ Image = [Drawing.SystemIcons]::Error.ToBitmap(); Location = [Drawing.Point]::new(16,16); Size = [Drawing.Size]::new(32,32) }
-    $dialog.Controls.Add($icon)
-    $null = Add-Label $dialog $message 61 16 350 78
-    $ok = Add-Button $dialog 'OK' 326 99 86
-    $ok.DialogResult = 'OK'
-    $dialog.AcceptButton = $ok
-    $dialog.CancelButton = $ok
-    $dialog.Add_Load({ $script:appearanceKey = ''; Update-WindowsAppearance })
-    try { [void]$dialog.ShowDialog($form) }
-    finally { $icon.Image.Dispose(); $dialog.Dispose() }
+    try {
+        $details = Add-TextBox $dialog $caption 16 16 438 $height
+        $details.ReadOnly = $true
+        $details.Text = $message
+        $dismiss = Add-Button $dialog $(if ($action) { 'Cancel' } else { 'OK' }) 354 ($height + 29) 100
+        $dismiss.DialogResult = 'Cancel'
+        if ($action) {
+            $accept = Add-Button $dialog $action 192 ($height + 29) 150
+            $accept.DialogResult = 'OK'
+            Set-TabOrder @($details,$accept,$dismiss)
+        }
+        $dialog.CancelButton = $dismiss
+        $dialog.ActiveControl = $dismiss
+        Initialize-DialogAppearance $dialog
+        return $dialog.ShowDialog($form) -eq 'OK'
+    } finally { $dialog.Dispose() }
+}
+
+function Show-SettingsError([string]$message) {
+    [void](Show-SettingsNotice 'JAM Network Watchdog Settings' $message '')
 }
