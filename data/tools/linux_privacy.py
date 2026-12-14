@@ -10,6 +10,9 @@ import sys
 
 OWNER = "JramJAM <49222146+JramJAM@users.noreply.github.com>"
 PICTURES = {
+    "docs/screenshots/settings-event-history.png": "092308482a6859122f2cacb02ac9e78d3786c30c",
+    "docs/screenshots/settings-failure-response.png": "84cbdee856077315b639caca369cb4d1589669be",
+    "docs/screenshots/settings-monitoring.png": "08b507b2812263be1313294b5bc20750d2dcf2cb",
     "docs/screenshots/event-history.png": "5fd347350ad9e99a8b3ff9feb6d422ac7a1418f2",
     "docs/screenshots/failure-response.png": "c77e1ad965f1597d61cd0f769ed586f2dfb7e0cf",
     "docs/screenshots/monitoring.png": "c4ee102b9c0ab34a63cdc0b646f2a17b537c9ac9",
