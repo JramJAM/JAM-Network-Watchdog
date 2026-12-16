@@ -29,7 +29,10 @@ with Git and Python 3 on Linux or WSL. Watchdog itself runs on Windows.
 ## Settings colors
 
 The palette button sits immediately left of the sun/moon control at the top
-right of Settings. Use it to choose a theme or return to **System Default**.
+right of Settings. **Color themes** lists System Default first, then one
+card per palette with its name, appearance, description and five swatches.
+Click a card or use arrow keys, Home or End to apply and save it immediately.
+Done and Escape close the picker and retain the current choice.
 Windows contrast themes take priority. The standalone monitor needs no
 catalog.
 

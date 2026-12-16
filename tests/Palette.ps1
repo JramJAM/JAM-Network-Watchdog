@@ -60,7 +60,7 @@ function Test-ThemeCatalog {
     }
 }
 
-function Invoke-ThemePicker([int]$wantedRow, [switch]$CancelPicker) {
+function Invoke-ThemePicker([int]$wantedRow, [switch]$Escape) {
     # Inspect the real modal dialog on its nested message loop.
     $pickerProbe = [Windows.Forms.Timer]@{ Interval = 150 }
     $pickerState = @{ Opened = $false; Error = $null }
@@ -70,7 +70,11 @@ function Invoke-ThemePicker([int]$wantedRow, [switch]$CancelPicker) {
         try {
             if (!$popup) { throw 'Missing theme picker.' }
             $choices = $popup.Controls.Find('ThemeList',$true)[0]
-            $applyButton = $popup.Controls.Find('ApplyTheme',$true)[0]
+            $done = $popup.Controls.Find('DoneTheme',$true)[0]
+            if ($popup.Text -cne 'Color themes' -or $done.Text -cne 'Done' -or
+                $popup.CancelButton -ne $done -or $popup.AcceptButton -ne $done) {
+                throw 'Expected a single Done action and Escape to close.'
+            }
             if (!$choices.AccessibleName -or !$choices.TabStop -or $choices.DrawMode -eq 'Normal' -or
                 $choices.Items.Count -ne ($expectedThemes.Count + 1) -or
                 $choices.GetItemText($choices.Items[0]) -cne 'System Default') {
@@ -82,7 +86,10 @@ function Invoke-ThemePicker([int]$wantedRow, [switch]$CancelPicker) {
                 }
             }
             $choices.SelectedIndex = $wantedRow
-            if ($CancelPicker) { $popup.CancelButton.PerformClick() } else { $applyButton.PerformClick() }
+            $expected = if ($wantedRow) { $expectedThemes[$wantedRow - 1].id } else { 'System' }
+            Assert-ThemeSelection $expected
+            if (!$popup.Visible) { throw 'Selection closed the gallery.' }
+            if ($Escape) { $popup.CancelButton.PerformClick() } else { $done.PerformClick() }
             $pickerState.Opened = $true
         } catch {
             $pickerState.Error = $_
@@ -118,8 +125,8 @@ function Test-Palette {
     Assert-ThemeSelection $expectedThemes[-1].id
     if (!(Get-WindowsAppearance).Custom) { throw 'Saved palette was not restored.' }
     Test-ThemeCatalog
-    Invoke-ThemePicker 0 -CancelPicker
-    Assert-ThemeSelection $expectedThemes[-1].id
+    Invoke-ThemePicker 0 -Escape
+    Assert-ThemeSelection 'System'
     Invoke-ThemePicker 1
     Assert-ThemeSelection $expectedThemes[0].id
     $display.Contrast = $true

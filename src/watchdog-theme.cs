@@ -162,6 +162,10 @@ namespace WatchdogAppearance {
                     Font oldBody = body, oldHeading = heading, oldSymbol = symbol;
                     body = new Font(family, 10f * scale * 96 / 72, GraphicsUnit.Pixel);
                     form.Font = body;
+                    if (form.Controls.ContainsKey("GalleryHeading")) {
+                        heading = new Font(family, 23f * scale, FontStyle.Bold, GraphicsUnit.Pixel);
+                        form.Controls["GalleryHeading"].Font = heading;
+                    }
                     if (title != null) {
                         heading = new Font(family, 18f * scale * 96 / 72, FontStyle.Bold, GraphicsUnit.Pixel);
                         title.Font = heading;
@@ -203,61 +207,102 @@ namespace WatchdogAppearance {
     // A native list keeps arrow keys, type-ahead, scrolling and screen reader names.
     public sealed class ThemeList : ListBox {
         private readonly List<Color[]> colors = new List<Color[]>();
-        private readonly List<string> kinds = new List<string>();
-        public Color Selection { get; set; }
-        public Color SelectionText { get; set; }
+        private readonly List<string> kinds = new List<string>(), descriptions = new List<string>();
+        public Color Accent { get; set; }
+        public Color AccentText { get; set; }
+        public Color Edge { get; set; }
+        public Color Card { get; set; }
+        public Color Muted { get; set; }
+        private int hover = -1;
+
         public ThemeList() {
             IntegralHeight = false;
             DrawMode = DrawMode.OwnerDrawFixed;
-            BorderStyle = BorderStyle.FixedSingle;
-            ItemHeight = 42;
+            BorderStyle = BorderStyle.None;
+            ItemHeight = 76;
         }
-        public void AddOption(string name, Color[] swatches, string kind) {
+
+        public void AddOption(string name, Color[] swatches, string kind, string description) {
             colors.Add(swatches);
             kinds.Add(kind);
+            descriptions.Add(description);
             Items.Add(name);
         }
+
         protected override void OnSizeChanged(EventArgs e) {
             base.OnSizeChanged(e);
-            // The dialog scales with the message font. Fit ten complete rows.
-            int height = Math.Min(255, Math.Max(1, ClientSize.Height / 10));
+            int height = Math.Min(255, Math.Max(1, ClientSize.Height / 6));
             if (DrawMode == DrawMode.OwnerDrawFixed && ItemHeight != height) ItemHeight = height;
         }
+
+        protected override void OnMouseMove(MouseEventArgs e) {
+            base.OnMouseMove(e);
+            int row = IndexFromPoint(e.Location);
+            if (hover != row) { hover = row; Invalidate(); }
+        }
+
+        protected override void OnMouseLeave(EventArgs e) {
+            hover = -1;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        private static void Round(Graphics g, Rectangle rect, int radius, Color fill, Color edge, float width) {
+            int d = radius * 2;
+            using (var path = new System.Drawing.Drawing2D.GraphicsPath()) {
+                path.AddArc(rect.Left, rect.Top, d, d, 180, 90);
+                path.AddArc(rect.Right - d, rect.Top, d, d, 270, 90);
+                path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
+                path.AddArc(rect.Left, rect.Bottom - d, d, d, 90, 90);
+                path.CloseFigure();
+                using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
+                using (var pen = new Pen(edge, width)) g.DrawPath(pen, path);
+            }
+        }
+
         protected override void OnDrawItem(DrawItemEventArgs e) {
             if (e.Index < 0 || e.Index >= Items.Count) return;
             bool selected = (e.State & DrawItemState.Selected) != 0;
-            Color ink = selected ? SelectionText : ForeColor;
-            Color fill = selected ? Selection : BackColor;
+            Graphics g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             Rectangle r = e.Bounds;
-            using (var brush = new SolidBrush(fill)) e.Graphics.FillRectangle(brush, r);
-            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            int unit = Math.Max(10, Font.Height);
+            using (var brush = new SolidBrush(BackColor)) g.FillRectangle(brush, r);
+            float scale = r.Height / 76f;
+            Func<int, int> px = v => (int)Math.Round(scale * v);
+            var card = Rectangle.Inflate(r, -px(5), -px(4));
+            Color edge = selected || hover == e.Index ? Edge : NativeTheme.Tint(Card, ForeColor, 20);
+            Round(g, card, px(9), Card, edge, selected ? 2 * scale : scale);
+            int x = card.Left + px(13), y = card.Top + px(9);
+            int strip = card.Right - px(155);
             var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
                         TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-            int start = r.Left + 2 * unit;
-            int strip = r.Right - unit * 8;
-            if (selected) {
-                using (var pen = new Pen(ink, Math.Max(2f, unit / 8f))) {
-                    int x = r.Left + unit / 2, y = r.Top + r.Height / 2;
-                    e.Graphics.DrawLines(pen, new [] { new Point(x, y), new Point(x + unit / 4, y + unit / 4),
-                        new Point(x + 3 * unit / 4, y - unit / 4) });
-                }
+            using (var bold = new Font(Font.FontFamily, Font.Size * 1.1f, FontStyle.Bold, Font.Unit)) {
+                string text = Items[e.Index].ToString();
+                int width = Math.Min(strip - x - px(85), TextRenderer.MeasureText(g, text, bold).Width);
+                TextRenderer.DrawText(g, text, bold, new Rectangle(x, y, width, px(22)), ForeColor, flags);
+                TextRenderer.DrawText(g, kinds[e.Index], Font,
+                    new Rectangle(x + width + px(7), y, px(78), px(22)), Muted, flags);
             }
-            TextRenderer.DrawText(e.Graphics, Items[e.Index].ToString(), Font,
-                new Rectangle(start, r.Y, Math.Max(1, strip - start - 5 * unit), r.Height), ink, flags);
-            TextRenderer.DrawText(e.Graphics, kinds[e.Index], Font,
-                new Rectangle(strip - 5 * unit, r.Y, 5 * unit, r.Height), ink, flags);
+            TextRenderer.DrawText(g, descriptions[e.Index], Font,
+                new Rectangle(x, y + px(22), strip - x - px(5), px(30)), Muted,
+                TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
             Color[] swatches = colors[e.Index];
             if (swatches != null && !SystemInformation.HighContrast) {
-                int side = unit * 5 / 4;
                 for (int i = 0; i < swatches.Length; i++) {
-                    var box = new Rectangle(strip + i * (side + unit / 5), r.Top + (r.Height - side) / 2, side, side);
-                    using (var brush = new SolidBrush(swatches[i])) e.Graphics.FillEllipse(brush, box);
-                    using (var pen = new Pen(ink)) e.Graphics.DrawEllipse(pen, box);
+                    var box = new Rectangle(strip + px(i * 22), r.Top + px(23), px(20), px(30));
+                    Round(g, box, px(5), swatches[i], NativeTheme.Tint(Card, ForeColor, 40), scale * 0.6f);
+                }
+            }
+            if (selected) {
+                int left = card.Right - px(34), top = r.Top + px(26);
+                using (var brush = new SolidBrush(Accent)) g.FillEllipse(brush, left, top, px(23), px(23));
+                using (var pen = new Pen(AccentText, 2 * scale)) {
+                    g.DrawLines(pen, new [] { new Point(left + px(5), top + px(12)),
+                        new Point(left + px(10), top + px(16)), new Point(left + px(18), top + px(7)) });
                 }
             }
             if ((e.State & DrawItemState.Focus) != 0 && ShowFocusCues)
-                ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(r, -2, -2), ink, fill);
+                ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(card, -px(4), -px(4)), ForeColor, Card);
         }
     }
 
@@ -268,6 +313,32 @@ namespace WatchdogAppearance {
         public Color FocusInk { get; set; }
         public Color HoverInk { get; set; }
         public Color PressedInk { get; set; }
+        private static void DrawPalette(Graphics g, Rectangle area, Color ink) {
+            var state = g.Save();
+            try {
+                float size = Math.Min(area.Height, area.Width) * 0.6f;
+                g.TranslateTransform((area.Width - size) / 2, (area.Height - size) / 2);
+                g.ScaleTransform(size / 24, size / 24);
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+                using (var pen = new Pen(ink, 1.8f))
+                using (var brush = new SolidBrush(ink)) {
+                    path.AddBezier(12, 2, 6, 2, 2, 6, 2, 12);
+                    path.AddBezier(2, 12, 2, 18, 7, 22, 12, 22);
+                    path.AddBezier(12, 22, 15, 22, 15, 20, 14, 18);
+                    path.AddBezier(14, 18, 13, 16, 14, 15, 16, 15);
+                    path.AddLine(16, 15, 18, 15);
+                    path.AddBezier(18, 15, 21, 15, 22, 13, 22, 11);
+                    path.AddBezier(22, 11, 22, 6, 17, 2, 12, 2);
+                    path.CloseFigure();
+                    g.DrawPath(pen, path);
+                    foreach (var center in new[] { new PointF(6.5f, 12), new PointF(9, 7.5f),
+                                                  new PointF(14, 6.8f), new PointF(18, 10) })
+                        g.FillEllipse(brush, center.X - 1.6f, center.Y - 1.6f, 3.2f, 3.2f);
+                }
+            } finally { g.Restore(state); }
+        }
+
         protected override void OnPaint(PaintEventArgs e) {
             if (FlatStyle == FlatStyle.System) { base.OnPaint(e); return; }
             var area = ClientRectangle;
@@ -277,7 +348,8 @@ namespace WatchdogAppearance {
             ControlPaint.DrawBorder(e.Graphics, area, FlatAppearance.BorderColor, ButtonBorderStyle.Solid);
             Color stateInk = Capture ? PressedInk : HoverInk;
             Color ink = !Enabled ? DisabledInk : hot && !stateInk.IsEmpty ? stateInk : ForeColor;
-            TextRenderer.DrawText(e.Graphics, Text, Font, area, ink,
+            if (Name == "ThemePickerButton") DrawPalette(e.Graphics, area, ink);
+            else TextRenderer.DrawText(e.Graphics, Text, Font, area, ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             if (Focused && ShowFocusCues)
                 ControlPaint.DrawBorder(e.Graphics, Rectangle.Inflate(area, -3, -3), hot ? ink : FocusInk, ButtonBorderStyle.Solid);

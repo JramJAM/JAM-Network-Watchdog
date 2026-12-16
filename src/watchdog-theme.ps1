@@ -80,8 +80,13 @@ function Set-ControlAppearance($control, $theme) {
         if ($theme.Contrast) { $control.ForeColor = [Drawing.SystemColors]::WindowText }
     }
     if ($control -is [WatchdogAppearance.ThemeList]) {
-        $control.Selection = if ($theme.Custom) { $theme.Roles.selectedBackground } else { [Drawing.SystemColors]::Highlight }
-        $control.SelectionText = if ($theme.Custom) { $theme.Roles.selectedForeground } else { [Drawing.SystemColors]::HighlightText }
+        $control.Enabled = !$theme.Contrast
+        $control.Accent = if ($theme.Custom) { $theme.Roles.primaryAction } else { [Drawing.SystemColors]::Highlight }
+        $control.AccentText = if ($theme.Custom) { $theme.Roles.onPrimaryAction } else { [Drawing.SystemColors]::HighlightText }
+        $control.Edge = if ($theme.Custom) { $theme.Roles.selectedBorder } else { $theme.Accent }
+        $control.Muted = if ($theme.Custom) { $theme.Roles.secondaryText } else { $theme.Text }
+        $control.Card = $theme.Panel
+        $control.BackColor = if ($theme.Custom) { $theme.Roles.appBackground } else { $theme.Panel }
     }
     if ($control -is [Windows.Forms.ButtonBase]) {
         $control.FlatStyle = if ($theme.Contrast) { 'System' } else { 'Flat' }
@@ -90,7 +95,7 @@ function Set-ControlAppearance($control, $theme) {
             $control.HoverInk = [Drawing.Color]::Empty
             $control.PressedInk = [Drawing.Color]::Empty
             $control.FocusInk = $theme.Text
-            $primary = $control -eq $save -or $control.Name -eq 'ApplyTheme'
+            $primary = $control -eq $save -or $control.Name -eq 'DoneTheme'
             if ($theme.Custom) {
                 $roles = $theme.Roles
                 $control.FocusInk = $roles.focusIndicator
@@ -166,8 +171,9 @@ function Update-WindowsAppearance {
     $current = if ($theme.Contrast) { 'Windows contrast theme is active' }
         elseif ($theme.Custom) { $script:palettes[$script:preferredMode].Name }
         elseif ($script:preferredMode -eq 'System') { 'System Default' } else { $script:preferredMode }
-    $paletteButton.AccessibleName = "Choose a theme. Current theme: $current"
-    $modeTip.SetToolTip($paletteButton, $paletteButton.AccessibleName)
+    $paletteButton.AccessibleName = 'Color themes'
+    $paletteButton.AccessibleDescription = "Current theme: $current"
+    $modeTip.SetToolTip($paletteButton, 'Color themes')
     $modeButton.Enabled = !$theme.Contrast
     $modeButton.Text = if ($theme.Dark -or ($theme.Contrast -and $theme.WindowsDark)) { [char]0xE708 } else { [char]0xE706 }
     $action = if ($theme.Contrast) { 'Windows contrast theme is active' }
