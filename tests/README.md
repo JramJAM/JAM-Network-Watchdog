@@ -11,7 +11,7 @@ and trigger live actions. Older launchers can ignore arguments, including
 `--check`. Use only the matching launcher from the reviewed checkout.
 
 ```powershell
-foreach ($name in 'Smoke','Monitor','AppEditor','Settings','Launch','Privacy','Sync','Package') {
+foreach ($name in 'Smoke','Monitor','AppEditor','Settings','Palette','Launch','Privacy','Sync','Package') {
     powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File ".\tests\$name.ps1"
     if ($LASTEXITCODE) { throw "$name failed." }
 }
@@ -28,6 +28,7 @@ real network outages, system shutdown or a live update to Windows Startup.
 | Monitor | Simulated Startup in a private test folder, thresholds, all three rules, interruption, recovery, countdowns, internal errors, damaged profiles, event privacy and log rotation |
 | AppEditor | Running-app picker with one test process, synthetic file choices, keyboard focus, edit, selection, save, reset and future app fields |
 | Settings | Appearance simulations, text scaling, loopback and cancellation, damaged and older files, backups, unsaved edits, stale writes and canceled live actions |
+| Palette | Catalog approval, toolbar placement, theme selection, saved preferences and contrast overrides |
 | Launch | Actual batch entry points, one isolated loopback round without Startup, single editor, accessible Save, reopen and exit |
 | Privacy | Staged and outgoing snapshots, identities, local values, credentials, screenshot approvals and unsafe intermediate commits in a disposable repository |
 | Sync | Offline simulated GitHub metadata and two local repositories, reviewed ranges, safe fast-forwards, destination checks, divergence, tag preservation and privacy |

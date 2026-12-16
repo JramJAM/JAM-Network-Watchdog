@@ -22,9 +22,24 @@ can change Windows Startup and trigger real actions. Older copies can ignore
 powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\tests\Launch.ps1
 ```
 
-Run [all eight Windows checks](tests/README.md) before submitting changes.
+Run [all Windows checks](tests/README.md) before submitting changes.
 For the Linux privacy guard, run `python3 -I -B tests/test_linux_privacy.py -v`
 with Git and Python 3 on Linux or WSL. Watchdog itself runs on Windows.
+
+## Settings colors
+
+The palette button sits immediately left of the sun/moon control at the top
+right of Settings. Use it to choose a theme or return to **System Default**.
+Windows contrast themes take priority. The standalone monitor needs no
+catalog.
+
+To review a requested update from the Modern Color Schemes project, run
+`npm run catalog -- --only JAM-Network-Watchdog` there. Add `--checkout <path>`
+for a different checkout location. Review the export and append
+`--apply <reviewed-sha256>` to import the exact approved bytes. Check
+`assets/modern-color-schemes.json` and `tests/catalog.sha256` together.
+Run the palette and portable checks before committing. Keep the checksum
+with the tests and the JSON with the portable Settings files.
 
 ## Build and check a portable copy
 

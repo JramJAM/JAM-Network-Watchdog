@@ -2,6 +2,8 @@
 Add-Type -Path (Join-Path $PSScriptRoot 'watchdog-theme.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms
 $windowsUI = [Windows.UI.ViewManagement.UISettings,Windows.UI.ViewManagement,ContentType=WindowsRuntime]::new()
 
+. (Join-Path $PSScriptRoot 'watchdog-palettes.ps1')
+
 function Get-WindowsColor($role) {
     $color = $windowsUI.GetColorValue($role)
     return [Drawing.Color]::FromArgb($color.R, $color.G, $color.B)
@@ -11,6 +13,17 @@ function Get-WindowsAppearance([bool]$contrast = [Windows.Forms.SystemInformatio
     $background = Get-WindowsColor Background
     $foreground = Get-WindowsColor Foreground
     $windowsDark = $foreground.GetBrightness() -gt $background.GetBrightness()
+    $palette = $script:palettes[$script:preferredMode]
+    if (!$contrast -and $palette) {
+        $roles = $palette.Roles
+        return @{
+            Dark = $palette.Dark; WindowsDark = $windowsDark; Custom = $true; Roles = $roles
+            Contrast = $false; Panel = $roles.surface; Input = $roles.inputBackground
+            Text = $roles.primaryText; Accent = $roles.primaryAction; Border = $roles.controlBorder
+            Effects = $false; Scale = [single]$windowsUI.TextScaleFactor
+            Family = [Drawing.SystemFonts]::MessageBoxFont.FontFamily.Name
+        }
+    }
     $dark = $windowsDark
     if (!$contrast -and $script:preferredMode -in 'Dark', 'Light') {
         $dark = $script:preferredMode -eq 'Dark'
@@ -41,7 +54,7 @@ function Get-WindowsAppearance([bool]$contrast = [Windows.Forms.SystemInformatio
         $border = [WatchdogAppearance.NativeTheme]::Readable($panel, $border, $foreground, 3)
     }
     return @{
-        Dark = $dark; WindowsDark = $windowsDark
+        Dark = $dark; WindowsDark = $windowsDark; Custom = $false
         Contrast = $contrast; Panel = $panel; Input = $inputColor
         Text = $foreground; Accent = $accent; Border = $border
         Effects = !$contrast -and $windowsUI.AdvancedEffectsEnabled
@@ -54,7 +67,8 @@ function Set-ControlAppearance($control, $theme) {
     $control.BackColor = $theme.Panel
     $control.ForeColor = $theme.Text
     if ($control -is [WatchdogAppearance.Label] -or $control -is [WatchdogAppearance.Button]) {
-        $control.DisabledInk = if ($theme.Contrast) { [Drawing.SystemColors]::GrayText } else {
+        $control.DisabledInk = if ($theme.Custom) { $theme.Roles.disabledText }
+        elseif ($theme.Contrast) { [Drawing.SystemColors]::GrayText } else {
             $subtle = [WatchdogAppearance.NativeTheme]::Tint($theme.Panel,$theme.Text,65)
             [WatchdogAppearance.NativeTheme]::Readable($theme.Panel, $subtle, $theme.Text, 4.5)
         }
@@ -62,14 +76,34 @@ function Set-ControlAppearance($control, $theme) {
     if ($control -is [Windows.Forms.TextBoxBase] -or $control -is [Windows.Forms.UpDownBase] -or
         $control -is [Windows.Forms.ComboBox] -or $control -is [Windows.Forms.ListView]) {
         $control.BackColor = $theme.Input
+        if ($theme.Custom) { $control.ForeColor = $theme.Roles.inputText }
         if ($theme.Contrast) { $control.ForeColor = [Drawing.SystemColors]::WindowText }
+    }
+    if ($control -is [WatchdogAppearance.ThemeList]) {
+        $control.Selection = if ($theme.Custom) { $theme.Roles.selectedBackground } else { [Drawing.SystemColors]::Highlight }
+        $control.SelectionText = if ($theme.Custom) { $theme.Roles.selectedForeground } else { [Drawing.SystemColors]::HighlightText }
     }
     if ($control -is [Windows.Forms.ButtonBase]) {
         $control.FlatStyle = if ($theme.Contrast) { 'System' } else { 'Flat' }
         $control.FlatAppearance.BorderColor = $theme.Border
         if ($control -is [WatchdogAppearance.Button] -and !$theme.Contrast) {
+            $control.HoverInk = [Drawing.Color]::Empty
+            $control.PressedInk = [Drawing.Color]::Empty
             $control.FocusInk = $theme.Text
-            if ($control -eq $save) {
+            $primary = $control -eq $save -or $control.Name -eq 'ApplyTheme'
+            if ($theme.Custom) {
+                $roles = $theme.Roles
+                $control.FocusInk = $roles.focusIndicator
+                $control.FlatAppearance.MouseOverBackColor = $roles.primaryHover
+                $control.FlatAppearance.MouseDownBackColor = $roles.primaryPressed
+                $control.HoverInk = $roles.onPrimaryHover
+                $control.PressedInk = $roles.onPrimaryPressed
+                if ($primary) {
+                    $control.BackColor = $roles.primaryAction
+                    $control.ForeColor = $roles.onPrimaryAction
+                    $control.FocusInk = $roles.onPrimaryAction
+                }
+            } elseif ($primary) {
                 $control.BackColor = $theme.Accent
                 $control.FlatAppearance.BorderColor = $theme.Accent
                 if ([WatchdogAppearance.NativeTheme]::Contrast($theme.Accent, $theme.Text) -lt 4.5) {
@@ -81,6 +115,7 @@ function Set-ControlAppearance($control, $theme) {
                 $control.FocusInk = $control.ForeColor
             }
             foreach ($state in 'MouseOverBackColor','MouseDownBackColor') {
+                if ($theme.Custom) { break }
                 $amount = if ($state -eq 'MouseOverBackColor') { 7 } else { 13 }
                 $color = [WatchdogAppearance.NativeTheme]::Tint($control.BackColor,$control.ForeColor,$amount)
                 $control.FlatAppearance.$state = if ([WatchdogAppearance.NativeTheme]::Contrast($color,$control.ForeColor) -ge 4.5) {
@@ -127,6 +162,12 @@ function Update-WindowsAppearance {
     }
     if ($key -eq $script:appearanceKey) { return }
     $script:appearanceKey = $key
+    $paletteButton.Enabled = !$theme.Contrast
+    $current = if ($theme.Contrast) { 'Windows contrast theme is active' }
+        elseif ($theme.Custom) { $script:palettes[$script:preferredMode].Name }
+        elseif ($script:preferredMode -eq 'System') { 'System Default' } else { $script:preferredMode }
+    $paletteButton.AccessibleName = "Choose a theme. Current theme: $current"
+    $modeTip.SetToolTip($paletteButton, $paletteButton.AccessibleName)
     $modeButton.Enabled = !$theme.Contrast
     $modeButton.Text = if ($theme.Dark -or ($theme.Contrast -and $theme.WindowsDark)) { [char]0xE708 } else { [char]0xE706 }
     $action = if ($theme.Contrast) { 'Windows contrast theme is active' }

@@ -18,7 +18,11 @@ read-only review, skip all synchronization and Git changes.
   are authoritative. Keep batch files CRLF. `JAM Network Watchdog Settings.bat`
   starts `src/watchdog-settings.ps1` with Windows PowerShell 5.1 STA. It reads
   that block and loads the Windows Forms theme scripts and C# helper at runtime.
-  Keep a single sun/moon button for Windows light and dark appearances.
+  Keep the Settings palette button immediately left of the top-right
+  sun/moon button. Preserve all approved Modern Color Schemes in order,
+  the System Default choice and the Windows light and dark control.
+  Keep the catalog in `assets/modern-color-schemes.json`. Follow the
+  contributor guide for reviewed updates and verify `tests/catalog.sha256`.
   Switch Watchdog only. Returning to the current Windows app mode resumes
   automatic updates. Windows contrast themes take priority.
 - Never launch normal monitoring for development tests. Closing its window

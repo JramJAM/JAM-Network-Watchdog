@@ -57,7 +57,8 @@ function Write-PreviousProfile {
 
 function Assert-PackageContents($Archive, $Destination) {
     $expected = @("$product.bat", "App/$product Settings.bat", 'App/README.md',
-        'App/watchdog-settings.ps1', 'App/watchdog-theme.cs', 'App/watchdog-theme.ps1')
+        'App/watchdog-settings.ps1', 'App/watchdog-theme.cs', 'App/watchdog-theme.ps1',
+        'App/watchdog-palettes.ps1', 'App/modern-color-schemes.json')
     [IO.Compression.ZipFile]::ExtractToDirectory($Archive, $Destination)
     $folder = Join-Path $Destination $product
     $app = Join-Path $folder 'App'
@@ -79,7 +80,11 @@ function Assert-PackageContents($Archive, $Destination) {
         if (Compare-Object $manifest $actual -CaseSensitive) { throw 'The ZIP contains missing or extra entries.' }
     } finally { $zip.Dispose() }
     if (@(Get-ChildItem -LiteralPath $folder -Force).Count -ne 2) { throw 'Unexpected portable folder layout.' }
-    foreach ($file in 'watchdog-settings.ps1', 'watchdog-theme.ps1') {
+    $catalog = Join-Path $app 'modern-color-schemes.json'
+    if ((Get-FileHash -LiteralPath $catalog).Hash -ne [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'catalog.sha256')).Trim()) {
+        throw 'Unexpected theme catalog in the ZIP.'
+    }
+    foreach ($file in 'watchdog-settings.ps1', 'watchdog-theme.ps1', 'watchdog-palettes.ps1') {
         [void][scriptblock]::Create([IO.File]::ReadAllText((Join-Path $app $file)))
     }
 }

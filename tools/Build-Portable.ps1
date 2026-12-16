@@ -31,6 +31,8 @@ $files = [ordered]@{
     'src/watchdog-settings.ps1' = 'App/watchdog-settings.ps1'
     'src/watchdog-theme.ps1' = 'App/watchdog-theme.ps1'
     'src/watchdog-theme.cs' = 'App/watchdog-theme.cs'
+    'src/watchdog-palettes.ps1' = 'App/watchdog-palettes.ps1'
+    'assets/modern-color-schemes.json' = 'App/modern-color-schemes.json'
     'README.md' = 'App/README.md'
 }
 $name = 'JAM-Watchdog-build-' + [guid]::NewGuid().ToString('N')

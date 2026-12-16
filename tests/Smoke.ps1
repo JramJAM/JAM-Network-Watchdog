@@ -14,7 +14,7 @@ if (!$batch.Contains("[IO.Path]::Combine(`$startup, 'JAM Network Watchdog.bat')"
 if (!$launcher.Contains('%~dp0src\watchdog-settings.ps1') -or !$launcher.Contains('%~dp0watchdog-settings.ps1')) {
     throw 'Settings launcher target changed.'
 }
-foreach ($file in 'watchdog-settings.ps1', 'watchdog-theme.ps1') {
+foreach ($file in 'watchdog-settings.ps1', 'watchdog-theme.ps1', 'watchdog-palettes.ps1') {
     [void][scriptblock]::Create([IO.File]::ReadAllText((Join-Path $src $file)))
 }
 $marker = [regex]::Match($batch, '(?m)^:embedded_supervisor\r?\n')

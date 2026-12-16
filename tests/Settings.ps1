@@ -8,6 +8,13 @@ if (!$Scenario) {
     }
     return
 }
+# Create the probe under the same per-monitor DPI context as the editor.
+# Otherwise timer callbacks can read virtualized bounds on scaled displays.
+Add-Type -Name SettingsProbe -Namespace TestDpi -MemberDefinition @"
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern System.IntPtr SetThreadDpiAwarenessContext(System.IntPtr context);
+"@
+[void][TestDpi.SettingsProbe]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))
 Add-Type -AssemblyName System.Windows.Forms
 $editor = Join-Path (Split-Path -Parent $PSScriptRoot) 'src\watchdog-settings.ps1'
 $originalLocal = $env:LOCALAPPDATA

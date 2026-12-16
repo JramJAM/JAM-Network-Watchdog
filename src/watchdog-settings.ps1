@@ -42,7 +42,9 @@ if (!$firstEditor) {
 $appearancePath = Join-Path $watchdogDirectory 'appearance.txt'
 $savedMode = Get-Content -LiteralPath $appearancePath -Raw -ErrorAction SilentlyContinue
 $script:preferredMode = "$savedMode".Trim()
-if ($script:preferredMode -notin 'Light', 'Dark') { $script:preferredMode = 'System' }
+if ($script:preferredMode -notin 'Light', 'Dark' -and !$script:palettes.Contains($script:preferredMode)) {
+    $script:preferredMode = 'System'
+}
 
 function Write-SettingsFile([string]$path, [string]$content) {
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
@@ -133,8 +135,11 @@ function Set-TabOrder([Windows.Forms.Control[]]$controls) {
     for ($index = 0; $index -lt $controls.Length; $index++) { $controls[$index].TabIndex = $index }
 }
 
-$title = Add-Label $form $productName 20 14 554 34
+$title = Add-Label $form $productName 20 14 498 34
 $modeTip = [Windows.Forms.ToolTip]::new()
+$paletteButton = Add-Button $form ([string][char]0xE790) 530 15 46
+$paletteButton.Name = 'ThemePickerButton'
+$paletteButton.Add_Click({ Show-WatchdogPalettes })
 $modeButton = Add-Button $form '' 584 15 46
 $modeButton.Add_Click({
     $theme = Get-WindowsAppearance
@@ -142,14 +147,7 @@ $modeButton.Add_Click({
     # Switching back to the Windows app mode also restores live system updates.
     $nextMode = if ($theme.Dark -ne $theme.WindowsDark) { 'System' }
         elseif ($theme.Dark) { 'Light' } else { 'Dark' }
-    try {
-        Write-SettingsFile $appearancePath $nextMode
-    } catch {
-        Show-SettingsError 'Check that your local settings folder is writable and has space for the appearance preference.'
-        return
-    }
-    $script:preferredMode = $nextMode
-    Update-WindowsAppearance
+    Set-WatchdogAppearance $nextMode
 })
 $tabs = [WatchdogAppearance.Tabs]@{
     Location = [Drawing.Point]::new(20, 58)
@@ -248,7 +246,7 @@ $startupStatus = Add-Label $form '' 20 613 610 24
 $reset = Add-Button $form 'Restore defaults' 20 643 145
 $save = Add-Button $form 'Save' 441 643 89
 $close = Add-Button $form 'Close' 541 643 89
-Set-TabOrder @($modeButton,$tabs,$reset,$save,$close)
+Set-TabOrder @($paletteButton,$modeButton,$tabs,$reset,$save,$close)
 Set-TabOrder @($hostBox,$testButton,$testOutput,$ruleBox,$requiredBox,$inputs.STARTUP_GRACE_SECONDS,
     $inputs.HOST_PING_DELAY,$inputs.NORMAL_INTERVAL,$inputs.MAX_FAILS)
 Set-TabOrder @($dryRun,$lock,$appList,$addApp,$browseApps,$editApp,$removeApp,$uncheckApps,

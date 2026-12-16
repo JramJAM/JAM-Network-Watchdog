@@ -167,6 +167,7 @@ namespace WatchdogAppearance {
                         title.Font = heading;
                         symbol = new Font("Segoe MDL2 Assets", 13f * scale * 96 / 72, GraphicsUnit.Pixel);
                         modeButton.Font = symbol;
+                        form.Controls["ThemePickerButton"].Font = symbol;
                     }
                     if (oldBody != null) oldBody.Dispose();
                     if (oldHeading != null) oldHeading.Dispose();
@@ -199,11 +200,74 @@ namespace WatchdogAppearance {
         }
     }
 
+    // A native list keeps arrow keys, type-ahead, scrolling and screen reader names.
+    public sealed class ThemeList : ListBox {
+        private readonly List<Color[]> colors = new List<Color[]>();
+        private readonly List<string> kinds = new List<string>();
+        public Color Selection { get; set; }
+        public Color SelectionText { get; set; }
+        public ThemeList() {
+            IntegralHeight = false;
+            DrawMode = DrawMode.OwnerDrawFixed;
+            BorderStyle = BorderStyle.FixedSingle;
+            ItemHeight = 42;
+        }
+        public void AddOption(string name, Color[] swatches, string kind) {
+            colors.Add(swatches);
+            kinds.Add(kind);
+            Items.Add(name);
+        }
+        protected override void OnSizeChanged(EventArgs e) {
+            base.OnSizeChanged(e);
+            // The dialog scales with the message font. Fit ten complete rows.
+            int height = Math.Min(255, Math.Max(1, ClientSize.Height / 10));
+            if (DrawMode == DrawMode.OwnerDrawFixed && ItemHeight != height) ItemHeight = height;
+        }
+        protected override void OnDrawItem(DrawItemEventArgs e) {
+            if (e.Index < 0 || e.Index >= Items.Count) return;
+            bool selected = (e.State & DrawItemState.Selected) != 0;
+            Color ink = selected ? SelectionText : ForeColor;
+            Color fill = selected ? Selection : BackColor;
+            Rectangle r = e.Bounds;
+            using (var brush = new SolidBrush(fill)) e.Graphics.FillRectangle(brush, r);
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            int unit = Math.Max(10, Font.Height);
+            var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
+                        TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            int start = r.Left + 2 * unit;
+            int strip = r.Right - unit * 8;
+            if (selected) {
+                using (var pen = new Pen(ink, Math.Max(2f, unit / 8f))) {
+                    int x = r.Left + unit / 2, y = r.Top + r.Height / 2;
+                    e.Graphics.DrawLines(pen, new [] { new Point(x, y), new Point(x + unit / 4, y + unit / 4),
+                        new Point(x + 3 * unit / 4, y - unit / 4) });
+                }
+            }
+            TextRenderer.DrawText(e.Graphics, Items[e.Index].ToString(), Font,
+                new Rectangle(start, r.Y, Math.Max(1, strip - start - 5 * unit), r.Height), ink, flags);
+            TextRenderer.DrawText(e.Graphics, kinds[e.Index], Font,
+                new Rectangle(strip - 5 * unit, r.Y, 5 * unit, r.Height), ink, flags);
+            Color[] swatches = colors[e.Index];
+            if (swatches != null && !SystemInformation.HighContrast) {
+                int side = unit * 5 / 4;
+                for (int i = 0; i < swatches.Length; i++) {
+                    var box = new Rectangle(strip + i * (side + unit / 5), r.Top + (r.Height - side) / 2, side, side);
+                    using (var brush = new SolidBrush(swatches[i])) e.Graphics.FillEllipse(brush, box);
+                    using (var pen = new Pen(ink)) e.Graphics.DrawEllipse(pen, box);
+                }
+            }
+            if ((e.State & DrawItemState.Focus) != 0 && ShowFocusCues)
+                ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(r, -2, -2), ink, fill);
+        }
+    }
+
     // The stock flat button paints disabled text black even on a dark surface.
     // Keep native keyboard, click and automation behavior, including contrast mode.
     public class Button : System.Windows.Forms.Button {
         public Color DisabledInk { get; set; }
         public Color FocusInk { get; set; }
+        public Color HoverInk { get; set; }
+        public Color PressedInk { get; set; }
         protected override void OnPaint(PaintEventArgs e) {
             if (FlatStyle == FlatStyle.System) { base.OnPaint(e); return; }
             var area = ClientRectangle;
@@ -211,10 +275,12 @@ namespace WatchdogAppearance {
             var surface = hot ? (Capture ? FlatAppearance.MouseDownBackColor : FlatAppearance.MouseOverBackColor) : BackColor;
             e.Graphics.Clear(surface);
             ControlPaint.DrawBorder(e.Graphics, area, FlatAppearance.BorderColor, ButtonBorderStyle.Solid);
-            TextRenderer.DrawText(e.Graphics, Text, Font, area, Enabled ? ForeColor : DisabledInk,
+            Color stateInk = Capture ? PressedInk : HoverInk;
+            Color ink = !Enabled ? DisabledInk : hot && !stateInk.IsEmpty ? stateInk : ForeColor;
+            TextRenderer.DrawText(e.Graphics, Text, Font, area, ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             if (Focused && ShowFocusCues)
-                ControlPaint.DrawBorder(e.Graphics, Rectangle.Inflate(area, -3, -3), FocusInk, ButtonBorderStyle.Solid);
+                ControlPaint.DrawBorder(e.Graphics, Rectangle.Inflate(area, -3, -3), hot ? ink : FocusInk, ButtonBorderStyle.Solid);
         }
     }
 
