@@ -57,7 +57,7 @@ function Show-WatchdogPalettes {
     $picker = [Windows.Forms.Form]@{
         Name = 'ThemePicker'; Text = 'Color themes'; StartPosition = 'CenterParent'
         FormBorderStyle = 'FixedDialog'; MinimizeBox = $false; MaximizeBox = $false
-        ClientSize = [Drawing.Size]::new(660, 590); AutoScaleMode = 'None'
+        ClientSize = [Drawing.Size]::new(680, 620); AutoScaleMode = 'None'
     }
     try {
         $heading = Add-Label $picker 'Color themes' 22 15 615 34
@@ -65,7 +65,7 @@ function Show-WatchdogPalettes {
         [void](Add-Label $picker 'Choose a theme to apply it immediately.' 23 51 610 23)
         $list = [WatchdogAppearance.ThemeList]@{
             Name = 'ThemeList'; AccessibleName = 'Color themes'
-            Location = [Drawing.Point]::new(20, 82); Size = [Drawing.Size]::new(620, 456)
+            Location = [Drawing.Point]::new(20, 82); Size = [Drawing.Size]::new(640, 486)
         }
         $picker.Controls.Add($list)
         $ids = @('System') + @($script:palettes.Keys)
@@ -74,7 +74,7 @@ function Show-WatchdogPalettes {
             $kind = if ($scheme.Dark) { 'Dark' } else { 'Light' }
             $list.AddOption($scheme.Name, $scheme.Swatches, $kind, $scheme.Description)
         }
-        $notice = Add-Label $picker 'Windows contrast themes take priority.' 23 550 488 30
+        $notice = Add-Label $picker 'Windows contrast themes take priority.' 23 580 508 30
         if (!$script:palettes.Count) { $notice.Text = 'Themes unavailable. Restore the catalog to use custom themes.' }
         elseif ($script:preferredMode -in 'Light','Dark') { $notice.Text = 'A manual light or dark mode is active.' }
         $list.SelectedIndex = [Array]::IndexOf($ids, $script:preferredMode)
@@ -89,7 +89,7 @@ function Show-WatchdogPalettes {
                 $notice.Text = 'Windows contrast themes take priority.'
             }
         })
-        $done = Add-Button $picker 'Done' 548 550 90
+        $done = Add-Button $picker 'Done' 568 580 90
         $done.Name = 'DoneTheme'
         $done.DialogResult = 'Cancel'
         $picker.CancelButton = $done
@@ -98,5 +98,6 @@ function Show-WatchdogPalettes {
         Set-TabOrder @($list,$done)
         Initialize-DialogAppearance $picker
         [void]$picker.ShowDialog($form)
+        $paletteButton.Select()
     } finally { $picker.Dispose() }
 }

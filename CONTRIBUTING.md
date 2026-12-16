@@ -40,6 +40,12 @@ switch to that mode. The app remembers the override or resumes following
 Windows when the new mode matches Windows. During high contrast, the button
 clears overrides without changing the system contrast colors.
 
+Check the 680 × 620 picker at default and enlarged text sizes. Start with a
+light palette and close with Done, then repeat with a dark palette and Escape.
+Both should retain the selection and return focus to the palette button.
+Before and after toggling, check the current icon, the next action and the
+saved preference. Reopen to confirm that the appearance was restored.
+
 Windows contrast themes take priority. The standalone monitor needs no
 catalog.
 

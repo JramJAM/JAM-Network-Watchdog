@@ -89,7 +89,12 @@ function Invoke-ThemePicker([int]$wantedRow, [switch]$Escape) {
             $expected = if ($wantedRow) { $expectedThemes[$wantedRow - 1].id } else { 'System' }
             Assert-ThemeSelection $expected
             if (!$popup.Visible) { throw 'Selection closed the gallery.' }
-            if ($Escape) { $popup.CancelButton.PerformClick() } else { $done.PerformClick() }
+            if ($Escape) {
+                # Route WM_KEYDOWN through the list and its parent without sending keys to the desktop.
+                $key = [Windows.Forms.Message]::Create($choices.Handle, 0x100, [intptr]27, [intptr]::Zero)
+                if (!$choices.PreProcessMessage([ref]$key)) { throw 'The picker did not handle Escape.' }
+            } else { $done.PerformClick() }
+            if ($popup.DialogResult -ne 'Cancel') { throw 'Done or Escape did not dismiss the picker.' }
             $pickerState.Opened = $true
         } catch {
             $pickerState.Error = $_
@@ -100,8 +105,17 @@ function Invoke-ThemePicker([int]$wantedRow, [switch]$Escape) {
         $pickerProbe.Start()
         $paletteButton.PerformClick()
         if ($pickerState.Error) { throw $pickerState.Error }
+        if ($form.ActiveControl -ne $paletteButton) { throw 'Closing the picker did not restore palette focus.' }
         if (!$pickerState.Opened) { throw 'The palette button did not open its dialog.' }
     } finally { $pickerProbe.Dispose() }
+}
+
+function Assert-ModeButton([bool]$dark) {
+    $action = if ($dark) { 'Switch to light mode' } else { 'Switch to dark mode' }
+    if (!$modeButton.Enabled -or $modeButton.ShowSun -eq $dark -or
+        $modeButton.AccessibleName -cne $action -or $modeTip.GetToolTip($modeButton) -cne $action) {
+        throw 'The mode icon or next action does not match the current appearance.'
+    }
 }
 
 function Test-Palette {
@@ -136,11 +150,23 @@ function Test-Palette {
     $display.Contrast = $false
     Update-WindowsAppearance
     Assert-ThemeSelection $expectedThemes[0].id
-    $selected = Get-WindowsAppearance
-    if (!$selected.Custom) { throw 'The custom theme did not resume after contrast mode.' }
-    $modeButton.PerformClick()
-    $switched = Get-WindowsAppearance
-    if ($switched.Custom -or $switched.Dark -eq $selected.Dark) { throw 'The sun/moon button did not switch modes.' }
+    if (!(Get-WindowsAppearance).Custom) { throw 'The custom theme did not resume after contrast mode.' }
+    foreach ($kind in 'light','dark') {
+        $scheme = $expectedThemes | Where-Object appearance -eq $kind | Select-Object -First 1
+        if (!$scheme) { throw "Missing $kind test palette." }
+        Invoke-ThemePicker ([array]::IndexOf($expectedThemes,$scheme) + 1) -Escape:($kind -eq 'dark')
+        Assert-ThemeSelection $scheme.id
+        $selected = Get-WindowsAppearance
+        $dark = $kind -eq 'dark'
+        if (!$selected.Custom -or $selected.Dark -ne $dark) { throw 'Closing the picker changed the theme.' }
+        Assert-ModeButton $dark
+        $modeButton.PerformClick()
+        $switched = Get-WindowsAppearance
+        if ($switched.Custom -or $switched.Dark -eq $dark) { throw 'The sun/moon button did not switch modes.' }
+        Assert-ModeButton (!$dark)
+        $saved = if ($switched.WindowsDark -eq $switched.Dark) { 'System' } elseif ($dark) { 'Light' } else { 'Dark' }
+        Assert-ThemeSelection $saved
+    }
     Invoke-ThemePicker 1
     $display.Contrast = $true
     Update-WindowsAppearance
