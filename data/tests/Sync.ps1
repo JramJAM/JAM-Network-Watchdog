@@ -10,6 +10,8 @@ $savedLocal = $env:LOCALAPPDATA
 $savedGit = @(Get-ChildItem Env:GIT_*)
 $fixtureId = 1493947919
 $extraDestination = $false
+$fixtureVisibility = 'private'
+$fixturePrivate = $true
 
 function Invoke-FixtureGit {
     $result = & git.exe @args
@@ -37,7 +39,7 @@ function Invoke-SyncTestGitHub {
     @{
         id = $fixtureId; full_name = 'JramJAM/JAM-Network-Watchdog'
         owner = @{ type = 'User'; login = 'JramJAM' }
-        visibility = 'public'; private = $false; fork = $false
+        visibility = $fixtureVisibility; private = $fixturePrivate; fork = $false
         default_branch = 'main'; archived = $false
     } | ConvertTo-Json -Compress
 }
@@ -117,6 +119,13 @@ try {
         $tip = Invoke-FixtureGit rev-parse HEAD
         $review = @{ ReviewedBase = $base; ReviewedHead = $tip }
         Assert-Sync 'ahead without review stays local' $true $tip $base
+        $fixtureVisibility = 'public'
+        Assert-Sync 'unexpected visibility' $false $tip $base $review
+        $fixturePrivate = $false
+        Assert-Sync 'public repository' $false $tip $base $review
+        $fixtureVisibility = 'private'
+        Assert-Sync 'unexpected private flag' $false $tip $base $review
+        $fixturePrivate = $true
         $fixtureId = 1
         Assert-Sync 'wrong repository ID' $false $tip $base $review
         $fixtureId = 1493947919

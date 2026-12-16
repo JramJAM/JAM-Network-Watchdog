@@ -41,9 +41,9 @@ function Assert-Destination {
     $info = & gh api --hostname github.com "repos/$repo" 2>$null | ConvertFrom-Json
     if ($LASTEXITCODE -or $info.id -ne 1493947919 -or $info.full_name -cne $repo -or
         $info.owner.type -cne 'User' -or $info.owner.login -cne 'JramJAM' -or
-        $info.visibility -cne 'public' -or $info.private -ne $false -or $info.fork -ne $false -or
+        $info.visibility -cne 'private' -or $info.private -isnot [bool] -or !$info.private -or $info.fork -ne $false -or
         $info.archived -ne $false -or $info.default_branch -cne 'main') {
-        throw 'GitHub did not confirm the public project.'
+        throw 'GitHub did not confirm the private project.'
     }
 }
 
