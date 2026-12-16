@@ -1,7 +1,7 @@
 # Exercise the Git checks in an isolated repository, without running either launcher.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$guard = Join-Path $root 'data\.githooks\check-privacy.ps1'
+$guard = Join-Path $root '.githooks\check-privacy.ps1'
 $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $name = 'JAM-Network-Watchdog-privacy-' + [guid]::NewGuid().ToString('N')
 $sandbox = Join-Path $temp $name

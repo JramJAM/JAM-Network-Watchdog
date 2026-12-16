@@ -47,7 +47,7 @@ try {
         if ($LASTEXITCODE -or $changes) { throw 'Use a clean checkout to build a release.' }
         Push-Location -LiteralPath $root
         try {
-            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File data/.githooks/check-privacy.ps1 -Range $ReviewedCommit
+            & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .githooks/check-privacy.ps1 -Range $ReviewedCommit
             if ($LASTEXITCODE) { throw 'Privacy review failed. No release package was created.' }
         } finally { Pop-Location }
         # Read the pinned revision even if the working tree changes during the build.

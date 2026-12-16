@@ -5,6 +5,6 @@
 *.cs text eol=crlf
 *.md text eol=lf
 docs/screenshots/*.png binary
-data/.githooks/* text eol=lf
+.githooks/* text eol=lf
 .gitattributes text eol=lf
 .gitignore text eol=lf

@@ -51,6 +51,8 @@ Use synthetic fixtures and keep personal settings, machine details, logs and
 build outputs out of Git. Keep the published manual and screenshots aligned
 with the released app.
 
-The files under `data/` support the owner's verified Git and privacy workflow.
-Keep their locations intact. Use your own Git identity. The owner sync commands
+The hooks in `.githooks/` support the owner's Git and privacy checks.
+Maintainers updating a Windows checkout using `data/.githooks` must switch
+to `git config --local core.hooksPath .githooks` before the next commit.
+Keep custom hooks intact. Use your own Git identity. The owner sync commands
 in [AGENTS.md](AGENTS.md) are for the maintainer's checkout.

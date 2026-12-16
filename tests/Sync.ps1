@@ -48,7 +48,7 @@ function Assert-Sync($Case, $Allow, $LocalTip, $RemoteTip, $Review = @{}) {
     Set-Alias -Scope Local -Name git -Value Invoke-SyncTestGit
     Set-Alias -Scope Local -Name gh -Value Invoke-SyncTestGitHub
     $ok = $true
-    try { & .\data\Sync-Project.ps1 @Review *> $null } catch { $ok = $false }
+    try { & .\tools\Sync-Project.ps1 @Review *> $null } catch { $ok = $false }
     if ($ok -ne $Allow -or
         (Invoke-FixtureGit rev-parse HEAD) -ne $LocalTip -or
         (Invoke-FixtureGit -C $bare rev-parse refs/heads/main) -ne $RemoteTip) {
@@ -77,8 +77,9 @@ try {
         Invoke-FixtureGit -C $path config user.name JramJAM
         Invoke-FixtureGit -C $path config user.email '49222146+JramJAM@users.noreply.github.com'
     }
-    $hooks = [IO.Directory]::CreateDirectory((Join-Path $repo 'data\.githooks'))
-    foreach ($file in '.gitignore', 'JAM Network Watchdog.bat', 'data\Sync-Project.ps1', 'data\.githooks\check-privacy.ps1') {
+    [void][IO.Directory]::CreateDirectory((Join-Path $repo 'tools'))
+    $hooks = [IO.Directory]::CreateDirectory((Join-Path $repo '.githooks'))
+    foreach ($file in '.gitignore', 'JAM Network Watchdog.bat', 'tools\Sync-Project.ps1', '.githooks\check-privacy.ps1') {
         Copy-Item -LiteralPath (Join-Path $source $file) -Destination (Join-Path $repo $file)
     }
     [IO.File]::WriteAllText((Join-Path $hooks.FullName 'pre-commit'), "#!/bin/sh`nexit 0`n")
@@ -86,11 +87,11 @@ try {
     [IO.File]::WriteAllText((Join-Path $hooks.FullName 'pre-push'), "#!/bin/sh`n$check`n")
     Push-Location -LiteralPath $repo
     try {
-        Invoke-FixtureGit config core.hooksPath data/.githooks
+        Invoke-FixtureGit config core.hooksPath .githooks
         Invoke-FixtureGit config pull.ff only
         Invoke-FixtureGit config push.default simple
         Invoke-FixtureGit remote add origin ../origin.git
-        Invoke-FixtureGit add -- .gitignore 'JAM Network Watchdog.bat' data
+        Invoke-FixtureGit add -- .gitignore 'JAM Network Watchdog.bat' .githooks tools
         Invoke-FixtureGit commit -qm 'Initial fixture'
         Invoke-FixtureGit push -qu origin main
         $start = Invoke-FixtureGit rev-parse HEAD
@@ -136,7 +137,7 @@ try {
         $extraDestination = $false
         Invoke-FixtureGit config core.hooksPath $empty.FullName
         Assert-Sync 'inactive privacy hooks' $false $tip $base $review
-        Invoke-FixtureGit config core.hooksPath data/.githooks
+        Invoke-FixtureGit config core.hooksPath .githooks
         Assert-Sync 'stale review' $false $tip $base @{ ReviewedBase = $base; ReviewedHead = $first }
         Assert-Sync 'unreviewed parent' $false $tip $base @{ ReviewedBase = $first; ReviewedHead = $tip }
         [IO.File]::WriteAllText($draft, 'Unsaved fixture')

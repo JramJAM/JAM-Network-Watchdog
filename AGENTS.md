@@ -11,7 +11,7 @@ read-only review, skip all synchronization and Git changes.
   public README at the root. Follow [the contributor guide](CONTRIBUTING.md).
   Use `src/` for Settings and theme code, `tests/` for isolated checks,
   `tools/` for build and capture scripts and `docs/` for guides and screenshots.
-  Preserve `data/.githooks/`, `data/Sync-Project.ps1` and `data/tools/linux_privacy.py`
+  Preserve `.githooks/`, `tools/Sync-Project.ps1` and `tools/linux_privacy.py`
   at their verified paths. Keep generated folders and ZIPs under ignored `dist/`.
 - `JAM Network Watchdog.bat` is a self-contained Windows Startup launcher.
   Its embedded PowerShell supervisor, worker and marked configuration block
@@ -53,8 +53,8 @@ On Windows use the following procedure. On Linux use the shared Linux workflow b
    for JramJAM, personal ownership, ID `1493947919` and default branch `main`.
    Accept either public or private visibility when GitHub's private flag agrees.
    Apply the same privacy checks in both cases. Stop for unexpected identity, branch or Git operations.
-2. Review both hooks and `check-privacy.ps1` under `data/.githooks`. On a new
-   clone enable them with `git config --local core.hooksPath data/.githooks`.
+2. Review both hooks and `check-privacy.ps1` under `.githooks`. On a new clone or when upgrading from `data/.githooks`,
+   enable them with `git config --local core.hooksPath .githooks`.
    Preserve custom hooks. Set local `pull.ff` to `only`, `push.default` to
    `simple` and commit as JramJAM using the GitHub noreply identity in the hook.
 3. Before edits and again after validation and commit, run the following
@@ -63,7 +63,7 @@ On Windows use the following procedure. On Linux use the shared Linux workflow b
    instructions and hooks again after an update. Preserve all local work.
 
    ```powershell
-   powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\data\Sync-Project.ps1
+   powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\tools\Sync-Project.ps1
    ```
 
 4. Check `git ls-files -ci --exclude-standard`, review every candidate before
@@ -74,13 +74,13 @@ On Windows use the following procedure. On Linux use the shared Linux workflow b
 
    ```powershell
    $base, $tip = git rev-parse origin/main HEAD
-   powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\data\.githooks\check-privacy.ps1 -Range "$base..$tip"
+   powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\.githooks\check-privacy.ps1 -Range "$base..$tip"
    ```
 
 5. Only after a successful check and full review, publish the exact IDs.
 
    ```powershell
-   powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\data\Sync-Project.ps1 -ReviewedBase $base -ReviewedHead $tip
+   powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\tools\Sync-Project.ps1 -ReviewedBase $base -ReviewedHead $tip
    ```
 
    Verify local, tracking and GitHub IDs and report status. Retain local

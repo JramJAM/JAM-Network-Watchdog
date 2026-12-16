@@ -22,5 +22,5 @@ while read -r local_ref local_id remote_ref remote_id; do
         range=$remote_id..$local_id
     fi
     powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass \
-        -File data/.githooks/check-privacy.ps1 -Range "$range" </dev/null || exit 1
+        -File .githooks/check-privacy.ps1 -Range "$range" </dev/null || exit 1
 done

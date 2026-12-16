@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-GUARD = ROOT / "data" / "tools" / "linux_privacy.py"
+GUARD = ROOT / "tools" / "linux_privacy.py"
 LAUNCHER = "JAM Network Watchdog.bat"
 
 

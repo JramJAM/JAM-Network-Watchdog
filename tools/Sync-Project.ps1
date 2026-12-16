@@ -24,9 +24,9 @@ function Assert-Checkout {
     if ($fetch.Count -ne 1 -or $push.Count -ne 1 -or $fetch[0] -cnotin $allowed -or $push[0] -cnotin $allowed) {
         throw 'Sync stopped. Check both origin URLs.'
     }
-    if ((Read-Git config --get core.hooksPath) -cne 'data/.githooks') { throw 'Review and enable the project hooks.' }
+    if ((Read-Git config --get core.hooksPath) -cne '.githooks') { throw 'Review and enable the project hooks.' }
     foreach ($hook in 'pre-commit', 'pre-push', 'check-privacy.ps1') {
-        if (!(Test-Path -LiteralPath "data/.githooks/$hook" -PathType Leaf)) { throw 'Missing privacy hook.' }
+        if (!(Test-Path -LiteralPath ".githooks/$hook" -PathType Leaf)) { throw 'Missing privacy hook.' }
     }
     foreach ($state in 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer', 'BISECT_START') {
         if (Test-Path -LiteralPath (Read-Git rev-parse --git-path $state)) { throw 'Git operation in progress.' }
@@ -95,7 +95,7 @@ if ([int]$behind) {
     $range = "$base..$head"
     if (Read-Git rev-list --merges $range) { throw 'Review merge history separately before publishing.' }
     Read-Git diff --check $range | Out-Null
-    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File data/.githooks/check-privacy.ps1 -Range $range
+    & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .githooks/check-privacy.ps1 -Range $range
     if ($LASTEXITCODE) { throw 'Outgoing privacy check failed. Commits stay local.' }
     Assert-Checkout
     Assert-Destination
