@@ -43,6 +43,7 @@ id_ed25519*
 
 # Build output, dependencies and tools
 bin/
+build/
 obj/
 out/
 dist/

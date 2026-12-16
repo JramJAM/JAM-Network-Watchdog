@@ -1,7 +1,7 @@
 # Exercise the Settings form in a fresh Windows PowerShell 5.1 STA.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
-$editor = Join-Path (Split-Path -Parent $PSScriptRoot) 'watchdog-settings.ps1'
+$editor = Join-Path (Split-Path -Parent $PSScriptRoot) 'src\watchdog-settings.ps1'
 $originalData = $env:LOCALAPPDATA
 $sandbox = Join-Path ([IO.Path]::GetTempPath()) ('JAM-Network-Watchdog-test-' + [guid]::NewGuid().ToString('N'))
 $directory = Join-Path $sandbox 'NetworkWatchdog'

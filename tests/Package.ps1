@@ -100,7 +100,20 @@ try {
     }
     $clean = Join-Path $sandbox 'clean'
     Assert-PackageContents $result.Path $clean
-    if ($Launch) { Test-PackagedLaunch (Join-Path $clean $product) }
+    $staged = & $build @options -StageOnly
+    $blocked = $false
+    try { & $build @options -StageOnly } catch { $blocked = $_.Exception.Message -like 'The destination already exists*' }
+    if (!$blocked -or $staged.Path -cne (Join-Path $sandbox $product)) { throw 'Unexpected staging destination or overwrite.' }
+    $extracted = Join-Path $clean $product
+    function Get-Manifest([string]$base) {
+        Get-ChildItem -LiteralPath $base -Recurse -Force -File | ForEach-Object {
+            $_.FullName.Substring($base.Length) + ' ' + (Get-FileHash -LiteralPath $_.FullName).Hash
+        }
+    }
+    if (Compare-Object (Get-Manifest $extracted) (Get-Manifest $staged.Path) -CaseSensitive) {
+        throw 'Staged files differ from the extracted ZIP.'
+    }
+    if ($Launch) { Test-PackagedLaunch $extracted }
     . (Get-ConfigurationBlock (Join-Path $clean $product))
     if ($settingsPath -ne $fixture) { throw 'Unexpected profile path.' }
     $fresh = Read-WatchdogSettings

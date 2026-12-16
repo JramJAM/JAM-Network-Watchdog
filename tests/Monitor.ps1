@@ -1,6 +1,6 @@
 # Load only named functions. No live monitor, real Startup folder or external host.
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$root = Split-Path -Parent $PSScriptRoot
 $WatchdogPath = Join-Path $root 'JAM Network Watchdog.bat'
 $batch = [IO.File]::ReadAllText($WatchdogPath)
 $body = ($batch -split '(?m)^:embedded_supervisor\r?\n', 2)[1]

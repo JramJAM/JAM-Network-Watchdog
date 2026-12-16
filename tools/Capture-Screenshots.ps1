@@ -10,8 +10,8 @@ public static class SettingsCapture {
     public static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
 }
 '@
-$data = Split-Path -Parent $PSScriptRoot
-$editor = Join-Path $data 'watchdog-settings.ps1'
+$root = Split-Path -Parent $PSScriptRoot
+$editor = Join-Path $root 'src\watchdog-settings.ps1'
 $outputFolder = Get-Item -LiteralPath $OutputDirectory
 if (!$outputFolder.PSIsContainer -or (Get-ChildItem -LiteralPath $outputFolder.FullName -Force)) {
     throw 'Choose an empty output directory. Review each capture before adding it to the manual.'
@@ -70,7 +70,7 @@ $probe.Add_Tick({
 if (Test-Path -LiteralPath $sandbox) { throw 'Unexpected capture directory.' }
 try {
     $env:LOCALAPPDATA = $sandbox
-    $batch = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $data) 'JAM Network Watchdog.bat'))
+    $batch = [IO.File]::ReadAllText((Join-Path $root 'JAM Network Watchdog.bat'))
     $block = [regex]::Match($batch, '(?ms)^# BEGIN WATCHDOG CONFIGURATION\r?\n(.*?)^# END WATCHDOG CONFIGURATION')
     . ([scriptblock]::Create($block.Groups[1].Value))
     if ($watchdogDirectory -ne (Join-Path $sandbox 'NetworkWatchdog')) { throw 'Unsafe profile path.' }

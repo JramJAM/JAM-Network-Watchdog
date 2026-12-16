@@ -1,29 +1,36 @@
 # Build locally. This script never tags, uploads, or replaces an existing file.
 [CmdletBinding(DefaultParameterSetName = 'Release')]
 param(
-    [Parameter(Mandatory)][string]$OutputDirectory,
+    [string]$OutputDirectory,
+    [switch]$StageOnly,
     [Parameter(Mandatory, ParameterSetName = 'Release')]
     [ValidatePattern('^[0-9a-f]{40}$')][string]$ReviewedCommit,
     [Parameter(Mandatory, ParameterSetName = 'Test')][switch]$TestWorkingTree
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$root = Split-Path -Parent $PSScriptRoot
 $product = 'JAM Network Watchdog'
 $today = [DateTime]::Today
 $date = $today.ToString('yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture)
+if (!$PSBoundParameters.ContainsKey('OutputDirectory')) {
+    $subfolder = if ($StageOnly) { 'dist\windows' } else { 'dist\packages' }
+    $OutputDirectory = Join-Path $root $subfolder
+    [void][IO.Directory]::CreateDirectory($OutputDirectory)
+}
 $output = Get-Item -LiteralPath $OutputDirectory -Force
 if ($output -isnot [IO.DirectoryInfo]) { throw 'Choose an existing output directory.' }
-$target = Join-Path $output.FullName "$product-$date.zip"
+$leaf = if ($StageOnly) { $product } else { "$product-$date.zip" }
+$target = Join-Path $output.FullName $leaf
 if (Test-Path -LiteralPath $target) { throw 'The destination already exists. Choose another directory.' }
 
 # Only runtime inputs and the manual's actual images belong in a distribution.
 $files = [ordered]@{
     "$product.bat" = "$product.bat"
     "$product Settings.bat" = "App/$product Settings.bat"
-    'data/watchdog-settings.ps1' = 'App/watchdog-settings.ps1'
-    'data/watchdog-theme.ps1' = 'App/watchdog-theme.ps1'
-    'data/watchdog-theme.cs' = 'App/watchdog-theme.cs'
+    'src/watchdog-settings.ps1' = 'App/watchdog-settings.ps1'
+    'src/watchdog-theme.ps1' = 'App/watchdog-theme.ps1'
+    'src/watchdog-theme.cs' = 'App/watchdog-theme.cs'
     'README.md' = 'App/README.md'
 }
 $name = 'JAM-Watchdog-build-' + [guid]::NewGuid().ToString('N')
@@ -76,6 +83,13 @@ try {
             } finally { $writer.Dispose() }
         }
     } finally { $zip.Dispose() }
+    if ($StageOnly) {
+        # Use the same manifest and bytes as the ZIP. Publish the complete folder in one move.
+        $staging = Join-Path $work 'staging'
+        [IO.Compression.ZipFile]::ExtractToDirectory($temporary, $staging)
+        [IO.Directory]::Move((Join-Path $staging $product), $target)
+        return [pscustomobject]@{ Path = $target; Commit = $ReviewedCommit; TestOnly = [bool]$TestWorkingTree }
+    }
     $hash = (Get-FileHash -LiteralPath $temporary -Algorithm SHA256).Hash
     [IO.File]::Move($temporary, $target)
     [pscustomobject]@{ Path = $target; SHA256 = $hash; Commit = $ReviewedCommit; TestOnly = [bool]$TestWorkingTree }

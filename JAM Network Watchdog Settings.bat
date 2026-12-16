@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
 title JAM Network Watchdog Settings
-set "WATCHDOG_EDITOR=%~dp0data\watchdog-settings.ps1"
+set "WATCHDOG_EDITOR=%~dp0src\watchdog-settings.ps1"
 if not exist "%~dp0..\JAM Network Watchdog.bat" goto launch
 if exist "%~dp0watchdog-settings.ps1" set "WATCHDOG_EDITOR=%~dp0watchdog-settings.ps1"
 :launch

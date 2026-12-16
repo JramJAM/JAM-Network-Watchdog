@@ -12,7 +12,7 @@ and trigger live actions. Older launchers can ignore arguments, including
 
 ```powershell
 foreach ($name in 'Smoke','Monitor','AppEditor','Settings','Launch','Privacy','Sync','Package') {
-    powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File ".\data\tests\$name.ps1"
+    powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File ".\tests\$name.ps1"
     if ($LASTEXITCODE) { throw "$name failed." }
 }
 ```
@@ -31,7 +31,7 @@ real network outages, system shutdown or a live update to Windows Startup.
 | Launch | Actual batch entry points, one isolated loopback round without Startup, single editor, accessible Save, reopen and exit |
 | Privacy | Staged and outgoing snapshots, identities, local values, credentials, screenshot approvals and unsafe intermediate commits in a disposable repository |
 | Sync | Offline simulated GitHub metadata and two local repositories, reviewed ranges, safe fast-forwards, destination checks, divergence, tag preservation and privacy |
-| Package | Temporary portable build, extraction, exact contents, screenshot decoding, safe defaults, moving the application and collision protection |
+| Package | Temporary portable build, extraction, exact contents, comparison with the staged folder, screenshot decoding, safe defaults, moving the application and collision protection |
 
 For a matching extracted ZIP, run `Launch.ps1` with `-PortableFolder` pointing
 to the folder containing the monitor and `App`. See [release checks](../docs/Releases.md)
@@ -43,11 +43,11 @@ Use an empty output directory outside the checkout. Set `$outputFolder`
 to its full path and run the following command.
 
 ```powershell
-powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\data\tools\Capture-Screenshots.ps1 -OutputDirectory $outputFolder
+powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\tools\Capture-Screenshots.ps1 -OutputDirectory $outputFolder
 ```
 
 This captures the running editor's client area with an isolated sample
 profile, a real loopback test and simulated dry-run history. Review the
 images for readability, sensitive details and PNG metadata before copying
-them to `docs/screenshots/`. Follow [the project instructions](../../AGENTS.md)
+them to `docs/screenshots/`. Follow [the project instructions](../AGENTS.md)
 to approve each exact path and blob. Delete the temporary captures after review.

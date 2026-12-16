@@ -1,6 +1,6 @@
 # Run in a fresh Windows PowerShell 5.1 process. All Git traffic is local.
 $ErrorActionPreference = 'Stop'
-$source = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$source = Split-Path -Parent $PSScriptRoot
 $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $name = 'JAM-Network-Watchdog-sync-' + [guid]::NewGuid().ToString('N')
 $sandbox = Join-Path $temp $name

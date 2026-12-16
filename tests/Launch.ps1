@@ -22,10 +22,10 @@ public static class WatchdogAccessible {
     }
 }
 '@
-$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$root = Split-Path -Parent $PSScriptRoot
 $product = 'JAM Network Watchdog'
 $folder = if ($PortableFolder) { (Get-Item -LiteralPath $PortableFolder).FullName } else { $root }
-$scripts = Join-Path $folder $(if ($PortableFolder) { 'App' } else { 'data' })
+$scripts = Join-Path $folder $(if ($PortableFolder) { 'App' } else { 'src' })
 $editor = Join-Path $scripts 'watchdog-settings.ps1'
 $launcher = Join-Path $(if ($PortableFolder) { $scripts } else { $root }) "$product Settings.bat"
 $monitor = Join-Path $folder "$product.bat"

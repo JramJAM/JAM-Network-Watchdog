@@ -1,0 +1,56 @@
+# Contributing to JAM Network Watchdog
+
+## Start on Windows
+
+Use a trusted clone on Windows 11 with Windows PowerShell 5.1 and Git for
+Windows. Run the commands below from the checkout root. Windows Forms and
+the .NET Framework compiler are built in. There are no packages to install.
+
+**Keep the monitor closed during development.** Running the monitor normally
+can change Windows Startup and trigger real actions. Older copies can ignore
+`--check`. Use the matching test scripts, even when checking a portable build.
+
+1. Find the Settings editor and its theme in `src/`. The root
+   `JAM Network Watchdog Settings.bat` starts the editor directly. It uses
+   your real profile. For a disposable profile, run the launch test below.
+2. Keep `JAM Network Watchdog.bat` self-contained for Startup. Its embedded
+   PowerShell includes the monitor and the configuration shared with Settings.
+   Preserve CRLF line endings in both batch files.
+3. Test both launchers with an isolated editor, loopback and a dry run.
+
+```powershell
+powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\tests\Launch.ps1
+```
+
+Run [all eight Windows checks](tests/README.md) before submitting changes.
+For the Linux privacy guard, run `python3 -I -B tests/test_linux_privacy.py -v`
+with Git and Python 3 on Linux or WSL. Watchdog itself runs on Windows.
+
+## Build and check a portable copy
+
+The editor compiles its theme helper at startup. To stage the current working
+files and check the result, run these commands one at a time.
+
+```powershell
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\tools\Build-Portable.ps1 -TestWorkingTree -StageOnly
+powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\tests\Launch.ps1 -PortableFolder ".\dist\windows\JAM Network Watchdog"
+```
+
+Omit `-StageOnly` to create a local ZIP in `dist/packages/`. To repeat a
+build, use `-OutputDirectory` with a fresh, empty folder and adjust the test
+path accordingly. Existing outputs are protected. The portable folder contains
+the monitor and `App/`, which holds the Settings launcher, runtime files and
+illustrated manual. See [release checks](docs/Releases.md) for packaging
+from a reviewed commit and testing an upgrade.
+
+## Submit a change
+
+Use a topic branch and open a pull request against `main`. Describe the change,
+the checks you ran and any gaps. Include a regression test when practical.
+Use synthetic fixtures and keep personal settings, machine details, logs and
+build outputs out of Git. Keep the published manual and screenshots aligned
+with the released app.
+
+The files under `data/` support the owner's verified Git and privacy workflow.
+Keep their locations intact. Use your own Git identity. The owner sync commands
+in [AGENTS.md](AGENTS.md) are for the maintainer's checkout.

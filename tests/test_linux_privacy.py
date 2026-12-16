@@ -7,8 +7,8 @@ import sys
 import tempfile
 import unittest
 
-DATA = Path(__file__).resolve().parents[1]
-GUARD = DATA / "tools" / "linux_privacy.py"
+ROOT = Path(__file__).resolve().parents[1]
+GUARD = ROOT / "data" / "tools" / "linux_privacy.py"
 LAUNCHER = "JAM Network Watchdog.bat"
 
 
@@ -25,7 +25,7 @@ class Privacy(unittest.TestCase):
         self.git("init", "-b", "main")
         self.git("config", "user.name", "JramJAM")
         self.git("config", "user.email", "49222146+JramJAM@users.noreply.github.com")
-        (self.repo / LAUNCHER).write_bytes((DATA.parent / LAUNCHER).read_bytes())
+        (self.repo / LAUNCHER).write_bytes((ROOT / LAUNCHER).read_bytes())
         self.git("add", LAUNCHER)
         self.git("commit", "-m", "Start fixture")
 

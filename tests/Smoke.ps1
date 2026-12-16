@@ -1,7 +1,7 @@
 # Run in a fresh Windows PowerShell 5.1 process with -STA.
 $ErrorActionPreference = 'Stop'
-$dataDirectory = Split-Path -Parent $PSScriptRoot
-$root = Split-Path -Parent $dataDirectory
+$root = Split-Path -Parent $PSScriptRoot
+$src = Join-Path $root 'src'
 $batch = [IO.File]::ReadAllText((Join-Path $root 'JAM Network Watchdog.bat'))
 $launcher = [IO.File]::ReadAllText((Join-Path $root 'JAM Network Watchdog Settings.bat'))
 if ($batch -cnotmatch '(?m)^title JAM Network Watchdog\r?$' -or
@@ -11,11 +11,11 @@ if (!$batch.Contains("[IO.Path]::Combine(`$startup, 'JAM Network Watchdog.bat')"
     !$batch.Contains('if (-not [IO.File]::Exists($startupCopy) -and -not [IO.File]::Exists($legacyCopy))')) {
     throw 'Startup must recognize both launcher names before creating a copy.'
 }
-if (!$launcher.Contains('%~dp0data\watchdog-settings.ps1') -or !$launcher.Contains('%~dp0watchdog-settings.ps1')) {
+if (!$launcher.Contains('%~dp0src\watchdog-settings.ps1') -or !$launcher.Contains('%~dp0watchdog-settings.ps1')) {
     throw 'Settings launcher target changed.'
 }
 foreach ($file in 'watchdog-settings.ps1', 'watchdog-theme.ps1') {
-    [void][scriptblock]::Create([IO.File]::ReadAllText((Join-Path $dataDirectory $file)))
+    [void][scriptblock]::Create([IO.File]::ReadAllText((Join-Path $src $file)))
 }
 $marker = [regex]::Match($batch, '(?m)^:embedded_supervisor\r?\n')
 if (!$marker.Success) { throw 'Missing embedded supervisor.' }
@@ -141,7 +141,7 @@ try {
 
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     $script:preferredMode = 'System'
-    . (Join-Path $dataDirectory 'watchdog-theme.ps1')
+    . (Join-Path $src 'watchdog-theme.ps1')
     $appearance = Get-WindowsAppearance
     if (!$appearance.Family -or $appearance.Scale -le 0) { throw 'Windows appearance unavailable.' }
 } finally {

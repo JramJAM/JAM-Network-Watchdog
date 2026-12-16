@@ -8,18 +8,21 @@ read-only review, skip all synchronization and Git changes.
 
 - Use this checkout only. Never import other Watchdog histories or installed
   copies. Keep both batch launchers, Git files, these instructions and the
-  public README at the root. Keep shared code, developer guides, tests,
-  tools and hooks under `data/`. Public images go in `docs/screenshots/`.
+  public README at the root. Follow [the contributor guide](CONTRIBUTING.md).
+  Use `src/` for Settings and theme code, `tests/` for isolated checks,
+  `tools/` for build and capture scripts and `docs/` for guides and screenshots.
+  Preserve `data/.githooks/`, `data/Sync-Project.ps1` and `data/tools/linux_privacy.py`
+  at their verified paths. Keep generated folders and ZIPs under ignored `dist/`.
 - `JAM Network Watchdog.bat` is a self-contained Windows Startup launcher.
   Its embedded PowerShell supervisor, worker and marked configuration block
   are authoritative. Keep batch files CRLF. `JAM Network Watchdog Settings.bat`
-  starts `data/watchdog-settings.ps1` with Windows PowerShell 5.1 STA. It reads
+  starts `src/watchdog-settings.ps1` with Windows PowerShell 5.1 STA. It reads
   that block and loads the Windows Forms theme scripts and C# helper at runtime.
   Keep a single sun/moon button for Windows light and dark appearances.
   Switch Watchdog only. Returning to the current Windows app mode resumes
   automatic updates. Windows contrast themes take priority.
 - Never launch normal monitoring for development tests. Closing its window
-  can trigger live actions. Use [the isolated checks](data/tests/README.md)
+  can trigger live actions. Use [the isolated checks](tests/README.md)
   including Smoke, the monitor and editor tests, Privacy and Sync. Use only
   loopback or simulations and disposable profiles. Never change actual
   Startup files, lock the PC, end apps, interrupt monitoring or request a
@@ -30,7 +33,7 @@ read-only review, skip all synchronization and Git changes.
   even in tests. Review for values from other machines. Only add screenshots
   after visual and metadata inspection. Pin each reviewed relative path and
   `git hash-object` ID in the privacy hook, retaining historical pairs.
-- See [portable builds and release recovery](data/docs/Releases.md).
+- See [portable builds and release recovery](docs/Releases.md).
   Packaging requires no separate compiler installation. Publishing requires
   an explicit release request. Preserve legacy tags and unrelated assets.
 
@@ -92,4 +95,4 @@ For the owner's linked Linux checkout, run these steps automatically on authoriz
 2. Review staged files and identities, test affected behavior, then commit only the task. Run the helper again. After the privacy checks pass, inspect every outgoing commit, message, file and binary in the reported range. Check for private data known only on other computers. Keep profiles local.
 3. For the exact reviewed range run `python3 -I -B "$helper" --publish BASE TIP` with the two full commit IDs. Verify the shared branch matches GitHub. Never force, skip protection or publish unrelated work. Keep local commits pending if access, validation or review fails.
 
-Run `python3 -I -B data/tests/test_linux_privacy.py -v` for privacy changes. The scanner checks NetworkWatchdog in XDG configuration and data directories, plus LOCALAPPDATA when present. Keep screenshot approvals and safe defaults consistent across both guards.
+Run `python3 -I -B tests/test_linux_privacy.py -v` for privacy changes. The scanner checks NetworkWatchdog in XDG configuration and data directories, plus LOCALAPPDATA when present. Keep screenshot approvals and safe defaults consistent across both guards.

@@ -9,7 +9,7 @@ if (!$Scenario) {
     return
 }
 Add-Type -AssemblyName System.Windows.Forms
-$editor = Join-Path (Split-Path -Parent $PSScriptRoot) 'watchdog-settings.ps1'
+$editor = Join-Path (Split-Path -Parent $PSScriptRoot) 'src\watchdog-settings.ps1'
 $originalLocal = $env:LOCALAPPDATA
 $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $testFolderName = 'JAM-Network-Watchdog-settings-' + [guid]::NewGuid().ToString('N')

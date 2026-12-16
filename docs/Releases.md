@@ -1,11 +1,16 @@
 # Preparing a JAM Network Watchdog release
 
 Work at the root of the verified `JramJAM/JAM-Network-Watchdog` checkout on
-`main`. Follow [the project instructions](../../AGENTS.md). Packaging is local
+`main`. Follow [the project instructions](../AGENTS.md). Packaging is local
 and needs Windows 11, Windows PowerShell 5.1, the built-in .NET Framework
 and Git for Windows (tested with 2.56.1). The app uses the Windows PowerShell
 compiler for its Windows Forms helper at startup. There is no separate
 compilation step or third-party runtime to bundle.
+
+For local development, see [the contributor guide](../CONTRIBUTING.md).
+The builder defaults to `dist/packages/` for a ZIP or `dist/windows/` with
+`-StageOnly` for a runnable copy. Both modes refuse to overwrite a destination.
+Use `-OutputDirectory` with an existing empty directory to keep builds separate.
 
 ## Check the candidate
 
@@ -16,7 +21,7 @@ that a second build cannot overwrite the first and removes its workspace.
 It never installs a Startup copy.
 
 ```powershell
-powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\data\tests\Package.ps1 -Launch
+powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\tests\Package.ps1 -Launch
 ```
 
 To check compatibility with the original published version, add
@@ -38,8 +43,8 @@ ZIP. Check the actual layout and checksum before adapting the fixture.
    to an existing empty directory outside the checkout. Run these commands.
 
    ```powershell
-   powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\data\tests\Package.ps1 -ReviewedCommit $reviewed -Launch
-   powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\data\tools\Build-Portable.ps1 -ReviewedCommit $reviewed -OutputDirectory $outputFolder
+   powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\tests\Package.ps1 -ReviewedCommit $reviewed -Launch
+   powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .\tools\Build-Portable.ps1 -ReviewedCommit $reviewed -OutputDirectory $outputFolder
    ```
 
 3. Record the SHA-256 digest. Inspect the ZIP and the extracted files, including

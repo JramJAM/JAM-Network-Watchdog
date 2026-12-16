@@ -1,8 +1,7 @@
 # Exercise the Git checks in an isolated repository, without running either launcher.
 $ErrorActionPreference = 'Stop'
-$data = Split-Path -Parent $PSScriptRoot
-$guard = Join-Path $data '.githooks\check-privacy.ps1'
-$root = Split-Path -Parent $data
+$root = Split-Path -Parent $PSScriptRoot
+$guard = Join-Path $root 'data\.githooks\check-privacy.ps1'
 $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $name = 'JAM-Network-Watchdog-privacy-' + [guid]::NewGuid().ToString('N')
 $sandbox = Join-Path $temp $name
@@ -60,14 +59,14 @@ try {
     [IO.File]::WriteAllText((Join-Path $profileDir.FullName 'legacy-apps.json'), $groups)
 
     $empty = [IO.Directory]::CreateDirectory((Join-Path $sandbox 'empty'))
-    [void][IO.Directory]::CreateDirectory((Join-Path $repo 'data\tests'))
+    [void][IO.Directory]::CreateDirectory((Join-Path $repo 'tests'))
     Invoke-FixtureGit init -q "--template=$($empty.FullName)"
     Invoke-FixtureGit config --local core.hooksPath $empty.FullName
     Invoke-FixtureGit config --local user.name 'JramJAM'
     Invoke-FixtureGit config --local user.email '49222146+JramJAM@users.noreply.github.com'
     $batch = Join-Path $repo 'JAM Network Watchdog.bat'
     $docs = Join-Path $repo 'README.md'
-    $test = Join-Path $repo 'data\tests\Fixture.ps1'
+    $test = Join-Path $repo 'tests\Fixture.ps1'
     Copy-Item -LiteralPath (Join-Path $root '.gitignore') -Destination $repo
     Copy-Item -LiteralPath (Join-Path $root 'JAM Network Watchdog.bat') -Destination $batch
     $clean = [IO.File]::ReadAllText($batch)
@@ -168,12 +167,12 @@ try {
         Invoke-FixtureGit rm -q --cached -- monitor-session-sample/status.txt
 
         [IO.File]::WriteAllText($test, "# $image")
-        Invoke-FixtureGit add -- data/tests/Fixture.ps1
+        Invoke-FixtureGit add -- tests/Fixture.ps1
         Assert-PrivacyCheck 'process in test' $false
         [IO.File]::WriteAllText($test, "# $groupImage")
-        Invoke-FixtureGit add -- data/tests/Fixture.ps1
+        Invoke-FixtureGit add -- tests/Fixture.ps1
         Assert-PrivacyCheck 'older local process in test' $false
-        Invoke-FixtureGit rm -q --cached -- data/tests/Fixture.ps1
+        Invoke-FixtureGit rm -q --cached -- tests/Fixture.ps1
         [IO.File]::WriteAllText((Join-Path $repo 'settings.json'), '{}')
         Invoke-FixtureGit add -f -- settings.json
         Assert-PrivacyCheck 'force-added settings' $false
