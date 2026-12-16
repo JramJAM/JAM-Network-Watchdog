@@ -89,8 +89,14 @@ function Set-ControlAppearance($control, $theme) {
         $control.BackColor = if ($theme.Custom) { $theme.Roles.appBackground } else { $theme.Panel }
     }
     if ($control -is [Windows.Forms.ButtonBase]) {
-        $control.FlatStyle = if ($theme.Contrast) { 'System' } else { 'Flat' }
+        $control.FlatStyle = if ($theme.Contrast -and $control.Name -notin 'ModeButton','ThemePickerButton') { 'System' } else { 'Flat' }
         $control.FlatAppearance.BorderColor = $theme.Border
+        if ($theme.Contrast -and $control.Name -eq 'ModeButton') {
+            $control.FocusInk = $control.ForeColor
+            $control.PressedInk = $control.HoverInk = [Drawing.SystemColors]::HighlightText
+            $control.FlatAppearance.MouseDownBackColor = [Drawing.SystemColors]::Highlight
+            $control.FlatAppearance.MouseOverBackColor = [Drawing.SystemColors]::Highlight
+        }
         if ($control -is [WatchdogAppearance.Button] -and !$theme.Contrast) {
             $control.HoverInk = [Drawing.Color]::Empty
             $control.PressedInk = [Drawing.Color]::Empty
@@ -174,18 +180,17 @@ function Update-WindowsAppearance {
     $paletteButton.AccessibleName = 'Color themes'
     $paletteButton.AccessibleDescription = "Current theme: $current"
     $modeTip.SetToolTip($paletteButton, 'Color themes')
-    $modeButton.Enabled = !$theme.Contrast
-    $modeButton.Text = if ($theme.Dark -or ($theme.Contrast -and $theme.WindowsDark)) { [char]0xE708 } else { [char]0xE706 }
-    $action = if ($theme.Contrast) { 'Windows contrast theme is active' }
-        elseif ($theme.Dark) { 'Switch Watchdog to light mode' } else { 'Switch Watchdog to dark mode' }
+    $modeButton.ShowSun = $theme.Dark -or ($theme.Contrast -and $theme.WindowsDark)
+    $action = if ($theme.Contrast) { 'Use system default' }
+        elseif ($theme.Dark) { 'Switch to light mode' } else { 'Switch to dark mode' }
     $modeButton.AccessibleName = $action
     $modeTip.SetToolTip($modeButton, $action)
     [WatchdogAppearance.NativeTheme]::Menus($theme.Contrast, $script:preferredMode -eq 'System', $theme.Dark)
     foreach ($window in $windows) {
         if ($window -eq $form) {
-            $window.Tag.Fit($window, $theme.Family, $theme.Scale, $title, $modeButton)
+            $window.Tag.Fit($window, $theme.Family, $theme.Scale, $title)
         } else {
-            $window.Tag.Fit($window, $theme.Family, $theme.Scale, $null, $null)
+            $window.Tag.Fit($window, $theme.Family, $theme.Scale, $null)
         }
         Set-ControlAppearance $window $theme
         if ($window -eq $form) { Update-AppControls }

@@ -50,13 +50,15 @@ function Test-Appearance {
         $simulate.WindowsDark = $dark
         Update-WindowsAppearance
         $original = $form.BackColor
-        $symbol = $modeButton.Text
+        $symbol = $modeButton.ShowSun
         $expected = if ($dark) { 'Light' } else { 'Dark' }
-        if ((Get-WindowsAppearance).Dark -ne $dark -or $modeButton.AccessibleName -notlike "*$expected mode") {
+        if ((Get-WindowsAppearance).Dark -ne $dark -or $symbol -ne $dark -or
+            $modeButton.AccessibleName -cne "Switch to $($expected.ToLowerInvariant()) mode" -or
+            $modeTip.GetToolTip($modeButton) -cne $modeButton.AccessibleName) {
             throw 'The initial mode or sun/moon button did not follow Windows.'
         }
         $modeButton.PerformClick()
-        if ((Get-WindowsAppearance).Dark -eq $dark -or $modeButton.Text -eq $symbol -or
+        if ((Get-WindowsAppearance).Dark -eq $dark -or $modeButton.ShowSun -eq $symbol -or
             [IO.File]::ReadAllText($appearancePath) -ne $expected -or $form.BackColor -eq $original -or
             ($form.Controls | Where-Object Text -eq 'Follow Windows')) { throw 'Unexpected appearance after switching.' }
         foreach ($control in $save,$hostBox,$appList,$ruleBox,$historyBox) {
@@ -69,7 +71,7 @@ function Test-Appearance {
             [WatchdogAppearance.NativeTheme]::Contrast($removeApp.BackColor, $removeApp.DisabledInk) -lt 4.5 -or
             $tabs.Accent -ne (Get-WindowsAppearance).Accent) { throw 'Disabled text or accent did not adapt.' }
         $modeButton.PerformClick()
-        if ($form.BackColor -ne $original -or $modeButton.Text -ne $symbol -or
+        if ($form.BackColor -ne $original -or $modeButton.ShowSun -ne $symbol -or
             [IO.File]::ReadAllText($appearancePath) -ne 'System') { throw 'Did not resume the Windows app mode.' }
     }
     $bounds = $title.Bounds
@@ -81,7 +83,7 @@ function Test-Appearance {
     $simulate.Scale = 1
     $simulate.Contrast = $true
     Update-WindowsAppearance
-    if ($modeButton.Enabled -or $title.Bounds -ne $bounds -or
+    if (!$modeButton.Enabled -or $modeButton.AccessibleName -cne "Use system default" -or $title.Bounds -ne $bounds -or
         $hostBox.ForeColor -ne [Drawing.SystemColors]::WindowText) { throw 'Contrast or scale update failed.' }
     $modeButton.PerformClick()
     if ([IO.File]::ReadAllText($appearancePath) -ne 'System') { throw 'Contrast mode allowed an override.' }

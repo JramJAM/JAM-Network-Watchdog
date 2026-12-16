@@ -117,7 +117,7 @@ function Test-Palette {
         $display.Scale = $factor
         Update-WindowsAppearance
         if (!$paletteButton.Visible -or !$paletteButton.AccessibleName -or !$paletteButton.TabStop -or
-            $paletteButton.Right -gt $modeButton.Left -or $paletteButton.Top -ne $modeButton.Top -or
+            $paletteButton.Size -ne $modeButton.Size -or $paletteButton.Right -gt $modeButton.Left -or $paletteButton.Top -ne $modeButton.Top -or
             $paletteButton.Left -lt $title.Right -or $paletteButton.TabIndex -ge $modeButton.TabIndex) {
             throw 'Expected an accessible palette button between the heading and the sun/moon button.'
         }
@@ -131,7 +131,7 @@ function Test-Palette {
     Assert-ThemeSelection $expectedThemes[0].id
     $display.Contrast = $true
     Update-WindowsAppearance
-    if ($paletteButton.Enabled -or $modeButton.Enabled -or (Get-WindowsAppearance).Custom -or
+    if ($paletteButton.Enabled -or !$modeButton.Enabled -or (Get-WindowsAppearance).Custom -or
         $hostBox.ForeColor -ne [Drawing.SystemColors]::WindowText) { throw 'Contrast mode did not take priority.' }
     $display.Contrast = $false
     Update-WindowsAppearance
@@ -141,6 +141,13 @@ function Test-Palette {
     $modeButton.PerformClick()
     $switched = Get-WindowsAppearance
     if ($switched.Custom -or $switched.Dark -eq $selected.Dark) { throw 'The sun/moon button did not switch modes.' }
+    Invoke-ThemePicker 1
+    $display.Contrast = $true
+    Update-WindowsAppearance
+    $modeButton.PerformClick()
+    Assert-ThemeSelection 'System'
+    $display.Contrast = $false
+    Update-WindowsAppearance
     Invoke-ThemePicker 0
     Assert-ThemeSelection 'System'
     $automatic = Get-WindowsAppearance

@@ -41,7 +41,7 @@ $catalogPath = if ((Split-Path -Leaf $PSScriptRoot) -eq 'src') {
 $script:palettes = Read-WatchdogPalettes $catalogPath
 
 function Set-WatchdogAppearance([string]$id) {
-    if ((Get-WindowsAppearance).Contrast) { return }
+    if ($id -ne 'System' -and (Get-WindowsAppearance).Contrast) { return }
     if ($id -cnotin 'Light','Dark','System' -and $id -cnotin $script:palettes.Keys) { return }
     try {
         Write-SettingsFile $appearancePath $id

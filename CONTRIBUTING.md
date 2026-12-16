@@ -33,6 +33,12 @@ right of Settings. **Color themes** lists System Default first, then one
 card per palette with its name, appearance, description and five swatches.
 Click a card or use arrow keys, Home or End to apply and save it immediately.
 Done and Escape close the picker and retain the current choice.
+
+The moon switches to dark mode and the sun switches to light mode, even
+from a custom palette. The app remembers the override or resumes following
+Windows when the new mode matches Windows. During high contrast, the button
+clears overrides without changing the system contrast colors.
+
 Windows contrast themes take priority. The standalone monitor needs no
 catalog.
 

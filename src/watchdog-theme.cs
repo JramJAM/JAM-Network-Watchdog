@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -122,7 +123,7 @@ namespace WatchdogAppearance {
     public sealed class DialogLayout : IDisposable {
         private readonly Size size;
         private readonly Dictionary<Control, Rectangle> bounds = new Dictionary<Control, Rectangle>();
-        private Font body, heading, symbol;
+        private Font body, heading;
         private int lastDpi;
         private float lastScale;
         private Rectangle lastWork;
@@ -139,7 +140,7 @@ namespace WatchdogAppearance {
             }
         }
 
-        public void Fit(Form form, string family, float textScale, Control title, Control modeButton) {
+        public void Fit(Form form, string family, float textScale, Control title) {
             int dpi = (int)NativeTheme.GetDpiForWindow(form.Handle);
             float scale = textScale * dpi / 96f;
             var work = Screen.FromControl(form).WorkingArea;
@@ -159,7 +160,7 @@ namespace WatchdogAppearance {
                 if (rescale) {
                     // Use physical pixels so the PowerShell host's startup DPI
                     // does not determine text size on a different display.
-                    Font oldBody = body, oldHeading = heading, oldSymbol = symbol;
+                    Font oldBody = body, oldHeading = heading;
                     body = new Font(family, 10f * scale * 96 / 72, GraphicsUnit.Pixel);
                     form.Font = body;
                     if (form.Controls.ContainsKey("GalleryHeading")) {
@@ -169,13 +170,9 @@ namespace WatchdogAppearance {
                     if (title != null) {
                         heading = new Font(family, 18f * scale * 96 / 72, FontStyle.Bold, GraphicsUnit.Pixel);
                         title.Font = heading;
-                        symbol = new Font("Segoe MDL2 Assets", 13f * scale * 96 / 72, GraphicsUnit.Pixel);
-                        modeButton.Font = symbol;
-                        form.Controls["ThemePickerButton"].Font = symbol;
                     }
                     if (oldBody != null) oldBody.Dispose();
                     if (oldHeading != null) oldHeading.Dispose();
-                    if (oldSymbol != null) oldSymbol.Dispose();
                     foreach (var pair in bounds) {
                         var tab = pair.Key as TabControl;
                         if (tab != null) tab.Padding = new Point((int)(13 * scale), (int)(7 * scale));
@@ -200,7 +197,6 @@ namespace WatchdogAppearance {
         public void Dispose() {
             if (body != null) body.Dispose();
             if (heading != null) heading.Dispose();
-            if (symbol != null) symbol.Dispose();
         }
     }
 
@@ -313,10 +309,50 @@ namespace WatchdogAppearance {
         public Color FocusInk { get; set; }
         public Color HoverInk { get; set; }
         public Color PressedInk { get; set; }
+        public bool ShowSun { get; set; }
+
+        private static void DrawMode(Graphics g, Rectangle area, Color ink, bool sun)
+        {
+            var state = g.Save();
+            try
+            {
+                float size = Math.Min(area.Height, area.Width) * 0.56F;
+                g.TranslateTransform((area.Width - size) / 2, (area.Height - size) / 2);
+                g.ScaleTransform(size / 24, size / 24);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var pen = new Pen(ink, 2) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                {
+                    if (sun)
+                    {
+                        g.DrawEllipse(pen, 8, 8, 8, 8);
+                        g.TranslateTransform(12, 12);
+                        for (int i = 0; i < 4; i++)
+                        {
+                            g.DrawLine(pen, 0, -8, 0, -10);
+                            g.DrawLine(pen, -6, -6, -7.07F, -7.07F);
+                            g.RotateTransform(90);
+                        }
+                    }
+                    else
+                    {
+                        // Two circular arcs join (21,12.8) and (11.2,3) in the 24-unit icon.
+                        using (var crescent = new GraphicsPath())
+                        {
+                            crescent.AddArc(3.04F, 2.96F, 18, 18, 5.36F, 259.28F);
+                            crescent.AddArc(9.8F, 0.2F, 14, 14, -143.13F, -163.74F);
+                            crescent.CloseFigure();
+                            g.DrawPath(pen, crescent);
+                        }
+                    }
+                }
+            }
+            finally { g.Restore(state); }
+        }
+
         private static void DrawPalette(Graphics g, Rectangle area, Color ink) {
             var state = g.Save();
             try {
-                float size = Math.Min(area.Height, area.Width) * 0.6f;
+                float size = Math.Min(area.Height, area.Width) * 0.56f;
                 g.TranslateTransform((area.Width - size) / 2, (area.Height - size) / 2);
                 g.ScaleTransform(size / 24, size / 24);
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
@@ -349,6 +385,7 @@ namespace WatchdogAppearance {
             Color stateInk = Capture ? PressedInk : HoverInk;
             Color ink = !Enabled ? DisabledInk : hot && !stateInk.IsEmpty ? stateInk : ForeColor;
             if (Name == "ThemePickerButton") DrawPalette(e.Graphics, area, ink);
+            else if (Name == "ModeButton") DrawMode(e.Graphics, area, ink, ShowSun);
             else TextRenderer.DrawText(e.Graphics, Text, Font, area, ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             if (Focused && ShowFocusCues)

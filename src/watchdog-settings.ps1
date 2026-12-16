@@ -137,13 +137,15 @@ function Set-TabOrder([Windows.Forms.Control[]]$controls) {
 
 $title = Add-Label $form $productName 20 14 498 34
 $modeTip = [Windows.Forms.ToolTip]::new()
-$paletteButton = Add-Button $form ([string][char]0xE790) 530 15 46
+$paletteButton = Add-Button $form '' 556 14 34
 $paletteButton.Name = 'ThemePickerButton'
 $paletteButton.Add_Click({ Show-WatchdogPalettes })
-$modeButton = Add-Button $form '' 584 15 46
+$modeButton = Add-Button $form '' 596 14 34
+$modeButton.Name = 'ModeButton'
+$paletteButton.Height = $modeButton.Height = 34
 $modeButton.Add_Click({
     $theme = Get-WindowsAppearance
-    if ($theme.Contrast) { return }
+    if ($theme.Contrast) { Set-WatchdogAppearance 'System'; return }
     # Switching back to the Windows app mode also restores live system updates.
     $nextMode = if ($theme.Dark -ne $theme.WindowsDark) { 'System' }
         elseif ($theme.Dark) { 'Light' } else { 'Dark' }
