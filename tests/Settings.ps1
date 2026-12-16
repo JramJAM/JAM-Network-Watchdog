@@ -52,7 +52,7 @@ function Test-Appearance {
         $original = $form.BackColor
         $symbol = $modeButton.ShowSun
         $expected = if ($dark) { 'Light' } else { 'Dark' }
-        if ((Get-WindowsAppearance).Dark -ne $dark -or $symbol -ne $dark -or
+        if ((Get-WindowsAppearance).Dark -ne $dark -or $symbol -eq $dark -or
             $modeButton.AccessibleName -cne "Switch to $($expected.ToLowerInvariant()) mode" -or
             $modeTip.GetToolTip($modeButton) -cne $modeButton.AccessibleName) {
             throw 'The initial mode or sun/moon button did not follow Windows.'

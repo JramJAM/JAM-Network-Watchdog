@@ -180,7 +180,7 @@ function Update-WindowsAppearance {
     $paletteButton.AccessibleName = 'Color themes'
     $paletteButton.AccessibleDescription = "Current theme: $current"
     $modeTip.SetToolTip($paletteButton, 'Color themes')
-    $modeButton.ShowSun = $theme.Dark -or ($theme.Contrast -and $theme.WindowsDark)
+    $modeButton.ShowSun = !($theme.Dark -or ($theme.Contrast -and $theme.WindowsDark))
     $action = if ($theme.Contrast) { 'Use system default' }
         elseif ($theme.Dark) { 'Switch to light mode' } else { 'Switch to dark mode' }
     $modeButton.AccessibleName = $action

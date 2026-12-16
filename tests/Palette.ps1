@@ -46,7 +46,7 @@ function Test-ThemeCatalog {
         Set-WatchdogAppearance $entry.id
         Assert-ThemeSelection $entry.id
         $actual = Get-WindowsAppearance
-        if (!$actual.Custom -or $actual.Dark -ne $palette.Dark -or
+        if (!$actual.Custom -or $actual.Dark -ne $palette.Dark -or $modeButton.ShowSun -eq $palette.Dark -or
             $form.BackColor.ToArgb() -ne $palette.Roles.surface.ToArgb() -or
             $hostBox.BackColor.ToArgb() -ne $palette.Roles.inputBackground.ToArgb() -or
             $save.BackColor.ToArgb() -ne $palette.Roles.primaryAction.ToArgb()) {
