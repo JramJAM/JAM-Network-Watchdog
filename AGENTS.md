@@ -37,7 +37,7 @@ read-only review, skip all synchronization and Git changes.
 ## Authorized development sync
 
 The owner authorizes automatic sync of completed, reviewed Codex work on
-`main` to the private **JramJAM/JAM-Network-Watchdog** project unless local-only
+`main` to the **JramJAM/JAM-Network-Watchdog** project unless local-only
 work is requested. Never publish unrelated changes, manual commits, drafts,
 checkpoints, other branches, tags, releases or visibility changes in this flow.
 
@@ -47,8 +47,9 @@ On Windows use the following procedure. On Linux use the shared Linux workflow b
    origin URLs. Expect `main` tracking `origin/main` and only
    `https://github.com/JramJAM/JAM-Network-Watchdog.git` or its SSH equivalent.
    Verify `gh auth status` and `gh api --hostname github.com repos/JramJAM/JAM-Network-Watchdog`
-   for JramJAM, personal ownership, private visibility, ID `1493947919` and
-   default branch `main`. Stop for unexpected identity, branch or Git operations.
+   for JramJAM, personal ownership, ID `1493947919` and default branch `main`.
+   Accept either public or private visibility when GitHub's private flag agrees.
+   Apply the same privacy checks in both cases. Stop for unexpected identity, branch or Git operations.
 2. Review both hooks and `check-privacy.ps1` under `data/.githooks`. On a new
    clone enable them with `git config --local core.hooksPath data/.githooks`.
    Preserve custom hooks. Set local `pull.ff` to `only`, `push.default` to

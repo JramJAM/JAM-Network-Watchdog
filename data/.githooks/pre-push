@@ -7,9 +7,9 @@ esac
 
 # Pin the repository ID as well as the name in case the name is ever reused.
 verified=$(gh api --hostname github.com repos/JramJAM/JAM-Network-Watchdog \
-    --jq 'select(.id == 1493947919 and .full_name == "JramJAM/JAM-Network-Watchdog" and .owner.type == "User" and .private == true and .visibility == "private" and .fork == false) | .full_name') || exit 1
+    --jq 'select(.id == 1493947919 and .full_name == "JramJAM/JAM-Network-Watchdog" and .owner.type == "User" and ((.private == true and .visibility == "private") or (.private == false and .visibility == "public")) and .fork == false) | .full_name') || exit 1
 if [ "$verified" != "JramJAM/JAM-Network-Watchdog" ]; then
-    echo "Push blocked. GitHub did not confirm the private JAM Network Watchdog repository." >&2
+    echo "Push blocked. GitHub did not confirm the JAM Network Watchdog repository." >&2
     exit 1
 fi
 

@@ -120,9 +120,11 @@ try {
         $review = @{ ReviewedBase = $base; ReviewedHead = $tip }
         Assert-Sync 'ahead without review stays local' $true $tip $base
         $fixtureVisibility = 'public'
-        Assert-Sync 'unexpected visibility' $false $tip $base $review
+        Assert-Sync 'public visibility with private flag' $false $tip $base $review
         $fixturePrivate = $false
-        Assert-Sync 'public repository' $false $tip $base $review
+        Assert-Sync 'public repository' $true $tip $base
+        $fixtureVisibility = 'internal'
+        Assert-Sync 'unknown visibility' $false $tip $base $review
         $fixtureVisibility = 'private'
         Assert-Sync 'unexpected private flag' $false $tip $base $review
         $fixturePrivate = $true
