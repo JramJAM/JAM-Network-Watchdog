@@ -25,7 +25,7 @@ public static class WatchdogAccessible {
 $root = Split-Path -Parent $PSScriptRoot
 $product = 'JAM Network Watchdog'
 $folder = if ($PortableFolder) { (Get-Item -LiteralPath $PortableFolder).FullName } else { $root }
-$scripts = Join-Path $folder $(if ($PortableFolder) { 'App' } else { 'src' })
+$scripts = Join-Path $folder $(if ($PortableFolder) { 'app' } else { 'src' })
 $editor = Join-Path $scripts 'watchdog-settings.ps1'
 $launcher = Join-Path $(if ($PortableFolder) { $scripts } else { $root }) "$product Settings.bat"
 $monitor = Join-Path $folder "$product.bat"

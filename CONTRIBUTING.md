@@ -70,7 +70,7 @@ powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\t
 Omit `-StageOnly` to create a local ZIP in `dist/packages/`. To repeat a
 build, use `-OutputDirectory` with a fresh, empty folder and adjust the test
 path accordingly. Existing outputs are protected. The portable folder contains
-the monitor and `App/`, which holds the Settings launcher, runtime files and
+the monitor and `app/`, which holds the Settings launcher, runtime files and
 illustrated manual. See [release checks](docs/Releases.md) for packaging
 from a reviewed commit and testing an upgrade.
 

@@ -35,7 +35,7 @@ real network outages, system shutdown or a live update to Windows Startup.
 | Package | Temporary portable build, extraction, exact contents, comparison with the staged folder, screenshot decoding, safe defaults, moving the application and collision protection |
 
 For a matching extracted ZIP, run `Launch.ps1` with `-PortableFolder` pointing
-to the folder containing the monitor and `App`. See [release checks](../docs/Releases.md)
+to the folder containing the monitor and `app`. See [release checks](../docs/Releases.md)
 for the previous-version upgrade test and reviewed-commit build.
 
 ## Refresh the manual screenshots

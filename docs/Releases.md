@@ -50,7 +50,7 @@ ZIP. Check the actual layout and checksum before adapting the fixture.
 3. Record the SHA-256 digest. Inspect the ZIP and the extracted files, including
    hidden entries. The ZIP is named `JAM Network Watchdog-YYYYMMDD.zip` using
    the local date. Its sole directory contains `JAM Network Watchdog.bat` and
-   `App/`. The latter holds `JAM Network Watchdog Settings.bat`, both PowerShell
+   `app/`. The latter holds `JAM Network Watchdog Settings.bat`, both PowerShell
    files, the C# helper, `README.md` and its referenced screenshots. The
    `-TestWorkingTree` build option is for local tests only.
 4. Extract that exact ZIP outside the checkout. Test clean startup and a
@@ -81,7 +81,7 @@ retain recovery materials until resolved.
 Compare the candidate to the previous distinct published release for the
 notes, including earlier changes that day. Include verified upgrade steps,
 the exact downloadable filename, prerequisites, extraction instructions and
-the path to `App/README.md`. Check the public URL, title, tag target, notes,
+the path to `app/README.md`. Check the public URL, title, tag target, notes,
 asset name and uploaded digest against the tested ZIP. Confirm that unrelated
 assets are intact. Clean up temporary downloads and staging areas and verify
 cleanup after successful publication or recovery.

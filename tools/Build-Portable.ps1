@@ -27,13 +27,13 @@ if (Test-Path -LiteralPath $target) { throw 'The destination already exists. Cho
 # Only runtime inputs and the manual's actual images belong in a distribution.
 $files = [ordered]@{
     "$product.bat" = "$product.bat"
-    "$product Settings.bat" = "App/$product Settings.bat"
-    'src/watchdog-settings.ps1' = 'App/watchdog-settings.ps1'
-    'src/watchdog-theme.ps1' = 'App/watchdog-theme.ps1'
-    'src/watchdog-theme.cs' = 'App/watchdog-theme.cs'
-    'src/watchdog-palettes.ps1' = 'App/watchdog-palettes.ps1'
-    'assets/modern-color-schemes.json' = 'App/modern-color-schemes.json'
-    'README.md' = 'App/README.md'
+    "$product Settings.bat" = "app/$product Settings.bat"
+    'src/watchdog-settings.ps1' = 'app/watchdog-settings.ps1'
+    'src/watchdog-theme.ps1' = 'app/watchdog-theme.ps1'
+    'src/watchdog-theme.cs' = 'app/watchdog-theme.cs'
+    'src/watchdog-palettes.ps1' = 'app/watchdog-palettes.ps1'
+    'assets/modern-color-schemes.json' = 'app/modern-color-schemes.json'
+    'README.md' = 'app/README.md'
 }
 $name = 'JAM-Watchdog-build-' + [guid]::NewGuid().ToString('N')
 $work = Join-Path $output.FullName $name
@@ -66,7 +66,7 @@ try {
     foreach ($image in $images) {
         $path = $image.Groups[1].Value
         if ($path -cnotmatch '^docs/screenshots/[A-Za-z0-9_-]+\.png$') { throw 'Unexpected manual image path.' }
-        $files[$path] = "App/$path"
+        $files[$path] = "app/$path"
     }
     $temporary = Join-Path $work 'portable.zip'
     $zip = [IO.Compression.ZipFile]::Open($temporary, 'Create')

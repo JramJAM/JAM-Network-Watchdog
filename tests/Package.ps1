@@ -56,18 +56,18 @@ function Write-PreviousProfile {
 }
 
 function Assert-PackageContents($Archive, $Destination) {
-    $expected = @("$product.bat", "App/$product Settings.bat", 'App/README.md',
-        'App/watchdog-settings.ps1', 'App/watchdog-theme.cs', 'App/watchdog-theme.ps1',
-        'App/watchdog-palettes.ps1', 'App/modern-color-schemes.json')
+    $expected = @("$product.bat", "app/$product Settings.bat", 'app/README.md',
+        'app/watchdog-settings.ps1', 'app/watchdog-theme.cs', 'app/watchdog-theme.ps1',
+        'app/watchdog-palettes.ps1', 'app/modern-color-schemes.json')
     [IO.Compression.ZipFile]::ExtractToDirectory($Archive, $Destination)
     $folder = Join-Path $Destination $product
-    $app = Join-Path $folder 'App'
+    $app = Join-Path $folder 'app'
     $manual = [IO.File]::ReadAllText((Join-Path $app 'README.md'))
     $images = [regex]::Matches($manual, '!\[[^\]\r\n]*\]\((docs/screenshots/[A-Za-z0-9_-]+\.png)\)')
     if (!$images.Count) { throw 'The extracted manual needs local screenshots.' }
     foreach ($reference in $images) {
         $path = $reference.Groups[1].Value
-        if ("App/$path" -cnotin $expected) { $expected += "App/$path" }
+        if ("app/$path" -cnotin $expected) { $expected += "app/$path" }
         $image = [Drawing.Image]::FromFile((Join-Path $app $path))
         try {
             if ($image.RawFormat.Guid -ne [Drawing.Imaging.ImageFormat]::Png.Guid) { throw 'Invalid screenshot.' }
