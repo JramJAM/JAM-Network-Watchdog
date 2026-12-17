@@ -49,10 +49,8 @@ saved preference. Reopen to confirm that the appearance was restored.
 Windows contrast themes take priority. The standalone monitor needs no
 catalog.
 
-To review a requested update from the Modern Color Schemes project, run
-`npm run catalog -- --only JAM-Network-Watchdog` there. Add `--checkout <path>`
-for a different checkout location. Review the export and append
-`--apply <reviewed-sha256>` to import the exact approved bytes. Check
+Maintain the catalog independently in this repository.
+Only change it on explicit request. Review
 `assets/modern-color-schemes.json` and `tests/catalog.sha256` together.
 Run the palette and portable checks before committing. Keep the checksum
 with the tests and the JSON with the portable Settings files.

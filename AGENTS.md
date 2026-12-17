@@ -19,7 +19,7 @@ read-only review, skip all synchronization and Git changes.
   starts `src/watchdog-settings.ps1` with Windows PowerShell 5.1 STA. It reads
   that block and loads the Windows Forms theme scripts and C# helper at runtime.
   Keep the Settings palette button immediately left of the top-right
-  sun/moon button. Preserve all approved Modern Color Schemes in order,
+  sun/moon button. Preserve all approved local themes in order,
   the System Default choice and the Windows light and dark control.
   Keep the catalog in `assets/modern-color-schemes.json`. Follow the
   contributor guide for reviewed updates and verify `tests/catalog.sha256`.
