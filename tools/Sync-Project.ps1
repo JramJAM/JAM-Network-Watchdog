@@ -3,7 +3,7 @@
 param([string]$ReviewedBase, [string]$ReviewedHead)
 $ErrorActionPreference = 'Stop'
 $publish = $PSBoundParameters.Count -gt 0
-$repo = 'JramJAM/JAM-Network-Watchdog'
+$repo = 'JramJAM/Network-Watchdog'
 
 function Read-Git {
     $output = & git @args 2>$null

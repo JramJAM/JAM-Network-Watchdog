@@ -44,7 +44,7 @@ read-only review, skip all synchronization and Git changes.
 ## Authorized development sync
 
 The owner authorizes automatic sync of completed, reviewed Codex work on
-`main` to the **JramJAM/JAM-Network-Watchdog** project unless local-only
+`main` to the **JramJAM/Network-Watchdog** project unless local-only
 work is requested. Never publish unrelated changes, manual commits, drafts,
 checkpoints, other branches, tags, releases or visibility changes in this flow.
 
@@ -52,8 +52,8 @@ On Windows use the following procedure. On Linux use the shared Linux workflow b
 
 1. Inspect `git status --short --branch -uall`, the index, upstream and both
    origin URLs. Expect `main` tracking `origin/main` and only
-   `https://github.com/JramJAM/JAM-Network-Watchdog.git` or its SSH equivalent.
-   Verify `gh auth status` and `gh api --hostname github.com repos/JramJAM/JAM-Network-Watchdog`
+   `https://github.com/JramJAM/Network-Watchdog.git` or its SSH equivalent.
+   Verify `gh auth status` and `gh api --hostname github.com repos/JramJAM/Network-Watchdog`
    for JramJAM, personal ownership, ID `1493947919` and default branch `main`.
    Accept either public or private visibility when GitHub's private flag agrees.
    Apply the same privacy checks in both cases. Stop for unexpected identity, branch or Git operations.

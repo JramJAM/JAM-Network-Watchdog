@@ -1,6 +1,6 @@
 # Preparing a JAM Network Watchdog release
 
-Work at the root of the verified `JramJAM/JAM-Network-Watchdog` checkout on
+Work at the root of the verified `JramJAM/Network-Watchdog` checkout on
 `main`. Follow [the project instructions](../AGENTS.md). Packaging is local
 and needs Windows 11, Windows PowerShell 5.1, the built-in .NET Framework
 and Git for Windows (tested with 2.56.1). The app uses the Windows PowerShell
@@ -26,7 +26,7 @@ powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\t
 
 To check compatibility with the original published version, add
 `-PreviousZip <path-to-JAM-Network-Watchdog-12122026.zip>` using the
-[original Windows ZIP](https://github.com/JramJAM/JAM-Network-Watchdog/releases/tag/12122026).
+[original Windows ZIP](https://github.com/JramJAM/Network-Watchdog/releases/tag/12122026).
 The test verifies the archive checksum before loading its settings writer,
 saves an isolated profile, then checks the new reader and the saved files.
 For later releases also test an upgrade from the latest distinct published

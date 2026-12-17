@@ -24,7 +24,7 @@ function Invoke-SyncTestGit {
     if ($args[0] -eq 'remote' -and $args[1] -eq 'get-url') {
         $global:LASTEXITCODE = 0
         if ($extraDestination -and '--push' -in $args) { 'https://example.invalid/other.git' }
-        return 'https://github.com/JramJAM/JAM-Network-Watchdog.git'
+        return 'https://github.com/JramJAM/Network-Watchdog.git'
     }
     & git.exe @args
 }
@@ -33,11 +33,11 @@ function Invoke-SyncTestGitHub {
     $global:LASTEXITCODE = 0
     if ($args[0] -eq 'auth' -and $args[1] -eq 'status') { return }
     if ($args[0] -eq 'api' -and 'user' -in $args) { return 'JramJAM' }
-    if ($args[0] -ne 'api' -or 'repos/JramJAM/JAM-Network-Watchdog' -notin $args) {
+    if ($args[0] -ne 'api' -or 'repos/JramJAM/Network-Watchdog' -notin $args) {
         throw 'Unexpected GitHub command in test.'
     }
     @{
-        id = $fixtureId; full_name = 'JramJAM/JAM-Network-Watchdog'
+        id = $fixtureId; full_name = 'JramJAM/Network-Watchdog'
         owner = @{ type = 'User'; login = 'JramJAM' }
         visibility = $fixtureVisibility; private = $fixturePrivate; fork = $false
         default_branch = 'main'; archived = $false

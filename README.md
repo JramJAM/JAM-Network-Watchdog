@@ -1,6 +1,6 @@
 # JAM Network Watchdog
 
-[**Download for Windows 11**](https://github.com/JramJAM/JAM-Network-Watchdog/releases/latest) · [First check](#getting-started) · [Stop monitoring](#stop-monitoring) · [Cancel a pending shutdown](#cancel-a-pending-shutdown) · [Troubleshooting](#troubleshooting)
+[**Download for Windows 11**](https://github.com/JramJAM/Network-Watchdog/releases/latest) · [First check](#getting-started) · [Stop monitoring](#stop-monitoring) · [Cancel a pending shutdown](#cancel-a-pending-shutdown) · [Troubleshooting](#troubleshooting)
 
 ## Overview
 
@@ -21,7 +21,7 @@ JAM Network Watchdog records when devices on your network stop responding and wh
 
 ## Installation
 
-1. Open the [latest release on GitHub](https://github.com/JramJAM/JAM-Network-Watchdog/releases/latest).
+1. Open the [latest release on GitHub](https://github.com/JramJAM/Network-Watchdog/releases/latest).
 2. Under **Assets**, download the **JAM Network Watchdog** Windows ZIP. Skip the **Source code** links.
 3. In File Explorer, right-click the ZIP, choose **Extract All** and open the extracted folder. Keep both batch files and the `data` folder together. There's no installer.
 4. Double-click **JAM Network Watchdog Settings.bat**. Windows may hide the `.bat` ending.
