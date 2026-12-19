@@ -209,7 +209,7 @@ function Update-WindowsAppearance {
     }
 }
 
-function Show-SettingsNotice([string]$caption, [string]$message, [string]$action) {
+function Show-SettingsNotice([string]$caption, [string]$message, [string]$action, [string]$cancelText) {
     $height = if ($message.Length -gt 160) { 215 } else { 92 }
     $dialog = [Windows.Forms.Form]@{
         Text = $caption; StartPosition = 'CenterParent'
@@ -220,10 +220,12 @@ function Show-SettingsNotice([string]$caption, [string]$message, [string]$action
         $details = Add-TextBox $dialog $caption 16 16 438 $height
         $details.ReadOnly = $true
         $details.Text = $message
-        $dismiss = Add-Button $dialog $(if ($action) { 'Cancel' } else { 'OK' }) 354 ($height + 29) 100
+        $dismissWidth = if ($cancelText) { 150 } else { 100 }
+        if (!$cancelText) { $cancelText = if ($action) { 'Cancel' } else { 'OK' } }
+        $dismiss = Add-Button $dialog $cancelText (454 - $dismissWidth) ($height + 29) $dismissWidth
         $dismiss.DialogResult = 'Cancel'
         if ($action) {
-            $accept = Add-Button $dialog $action 192 ($height + 29) 150
+            $accept = Add-Button $dialog $action ($dismiss.Left - 162) ($height + 29) 150
             $accept.DialogResult = 'OK'
             Set-TabOrder @($details,$accept,$dismiss)
         }

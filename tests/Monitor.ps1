@@ -63,6 +63,13 @@ try {
     Install-WatchdogStartupCopy $startup
     if ([IO.File]::ReadAllText($current) -ne 'user copy') { throw 'Replaced existing file.' }
 
+    [IO.File]::Delete($current)
+    if ($startupDisabledPath -ne (Join-Path $watchdogDirectory 'startup-disabled.flag')) { throw 'Unsafe opt-out path.' }
+    [IO.File]::WriteAllText($startupDisabledPath, '')
+    Install-WatchdogStartupCopy $startup
+    Install-WatchdogStartupCopy $startup
+    if ([IO.File]::Exists($current)) { throw 'Manual launch restored disabled Startup.' }
+
     $settings = Read-WatchdogSettings
     $settings.STARTUP_GRACE_SECONDS = 0
     $settings.HOST_PING_DELAY = 0

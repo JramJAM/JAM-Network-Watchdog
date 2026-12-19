@@ -35,7 +35,7 @@ $probe.Add_Tick({
                 throw 'First run must show only loopback and no apps.'
             }
             Assert-TabOrder $form @($tabs,$hostBox,$testButton,$testOutput,$ruleBox,$inputs.STARTUP_GRACE_SECONDS,
-                $inputs.HOST_PING_DELAY,$inputs.NORMAL_INTERVAL,$inputs.MAX_FAILS,$reset,$save,$close)
+                $inputs.HOST_PING_DELAY,$inputs.NORMAL_INTERVAL,$inputs.MAX_FAILS,$reset,$save,$close,$disableStartup)
             $tabs.SelectedTab = $history
             Assert-TabOrder $form @($tabs,$historyBox,$refresh,$historyDays,$reset)
             if ($historyDays.AccessibleName -cne 'Days to keep' -or $historyDays.Minimum -ne 1 -or

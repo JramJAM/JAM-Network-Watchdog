@@ -65,6 +65,7 @@ if ($checkOnly -and !$WorkerMode) {
 # BEGIN WATCHDOG CONFIGURATION
 $watchdogDirectory = Join-Path $env:LOCALAPPDATA 'NetworkWatchdog'
 if ($checkOnly) { $watchdogDirectory = Join-Path $env:WATCHDOG_CHECK_ROOT 'NetworkWatchdog' }
+$startupDisabledPath = Join-Path $watchdogDirectory 'startup-disabled.flag'
 $settingsPath = Join-Path $watchdogDirectory 'settings.json'
 $eventPath = Join-Path $watchdogDirectory 'watchdog-events.log'
 $legacyAppsPath = Join-Path $watchdogDirectory 'legacy-apps.json'
@@ -230,15 +231,22 @@ function Read-WatchdogSettings {
 }
 
 # Serialize appends and rotation with the Settings opening cleanup.
-function Enter-WatchdogHistory([int]$timeout) {
+function Enter-WatchdogGate([string]$name, [int]$timeout) {
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $gate = [Threading.Mutex]::new($false, "Global\NetworkWatchdog.Events.$sid")
+    $gate = [Threading.Mutex]::new($false, "Global\NetworkWatchdog.$name.$sid")
     try {
         try { $entered = $gate.WaitOne($timeout) }
         catch [Threading.AbandonedMutexException] { $entered = $true }
-        if (!$entered) { throw 'Event history is busy.' }
+        if (!$entered) { throw 'Watchdog is busy.' }
         return $gate
     } catch { $gate.Dispose(); throw }
+}
+# File.Exists also returns false on access errors. Only a missing marker permits installation.
+function Test-WatchdogStartupOptOut {
+    try {
+        [void][IO.File]::GetAttributes($startupDisabledPath)
+        return $true
+    } catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return $false }
 }
 # END WATCHDOG CONFIGURATION
 
@@ -247,7 +255,7 @@ function Write-WatchdogEvent([string]$Message, [string]$ConsoleDetail) {
     $line = "$stamp  $Message"
     Write-Host "$line $ConsoleDetail"
     try {
-        $gate = Enter-WatchdogHistory 5000
+        $gate = Enter-WatchdogGate 'Events' 5000
         try {
             [void][IO.Directory]::CreateDirectory($watchdogDirectory)
             $file = [IO.FileInfo]::new($eventPath)
@@ -589,17 +597,21 @@ if ($WorkerMode) {
 
 function Install-WatchdogStartupCopy([string]$startup) {
     if (!$startup) { throw 'The Startup folder could not be located.' }
-    $startupCopy = [IO.Path]::Combine($startup, 'JAM Network Watchdog.bat')
-    $legacyCopy = [IO.Path]::Combine($startup, 'watchdog.bat')
-    if (-not [IO.File]::Exists($startupCopy) -and -not [IO.File]::Exists($legacyCopy)) {
-        $temporary = $startupCopy + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
-        try {
-            [IO.File]::Copy($WatchdogPath, $temporary)
-            [IO.File]::Move($temporary, $startupCopy)
-        } catch [IO.IOException] {
-            if (![IO.File]::Exists($startupCopy)) { throw }
-        } finally { [IO.File]::Delete($temporary) }
-    }
+    $gate = Enter-WatchdogGate 'Startup' 1500
+    try {
+        if (Test-WatchdogStartupOptOut) { return }
+        $startupCopy = [IO.Path]::Combine($startup, 'JAM Network Watchdog.bat')
+        $legacyCopy = [IO.Path]::Combine($startup, 'watchdog.bat')
+        if (-not [IO.File]::Exists($startupCopy) -and -not [IO.File]::Exists($legacyCopy)) {
+            $temporary = $startupCopy + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+            try {
+                [IO.File]::Copy($WatchdogPath, $temporary)
+                [IO.File]::Move($temporary, $startupCopy)
+            } catch [IO.IOException] {
+                if (![IO.File]::Exists($startupCopy)) { throw }
+            } finally { [IO.File]::Delete($temporary) }
+        }
+    } finally { $gate.ReleaseMutex(); $gate.Dispose() }
 }
 
 if (!$WatchdogPath -or !$RuntimeCode) { throw 'The JAM Network Watchdog launcher is required.' }
