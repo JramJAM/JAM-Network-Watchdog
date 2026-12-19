@@ -484,7 +484,9 @@ namespace WatchdogAppearance {
         public Color Edge { get; set; }
         public Tabs() {
             SizeMode = TabSizeMode.Fixed;
-            SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            // The native strip is left-aligned. Let WinForms deliver unmodified
+            // client points and select from the same bounds we paint.
+            SetStyle(ControlStyles.UserMouse | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
         }
         // UserPaint suppresses the framework's normal WM_SETFONT path. The native
         // control still needs this font to size the tab hit targets and page area.
@@ -511,25 +513,31 @@ namespace WatchdogAppearance {
                 headerFont = IntPtr.Zero;
             }
         }
-        // Center the native strip without narrowing the pages. Report the same
-        // bounds to accessibility clients and translate native pointer hits back.
+        private int HeaderAt(Point point) {
+            for (int i = 0; i < TabCount; i++)
+                if (GetTabRect(i).Contains(point)) return i;
+            return -1;
+        }
+        protected override void OnMouseDown(MouseEventArgs e) {
+            if (e.Button == MouseButtons.Left) {
+                int index = HeaderAt(e.Location);
+                if (index >= 0 && Focus()) SelectedIndex = index;
+            }
+            base.OnMouseDown(e);
+        }
+
+        // Report the centered bounds and hit targets to accessibility clients.
         private int Offset {
             get { return Math.Max(0, (ClientSize.Width - ItemSize.Width * TabCount) / 2 - 2); }
         }
         protected override void WndProc(ref Message m) {
             const int GetItemRect = 0x130A, HitTest = 0x130D;
-            const int LeftDown = 0x201, LeftDoubleClick = 0x203;
-            if (m.Msg == LeftDown || m.Msg == LeftDoubleClick) {
-                int point = unchecked((int)m.LParam.ToInt64());
-                int x = (short)point - Offset;
-                if (x < 0) return;
-                m.LParam = new IntPtr((point & ~0xffff) | x);
-            }
             if (m.Msg == HitTest && m.LParam != IntPtr.Zero) {
-                int x = Marshal.ReadInt32(m.LParam);
-                Marshal.WriteInt32(m.LParam, x - Offset);
-                try { base.WndProc(ref m); }
-                finally { Marshal.WriteInt32(m.LParam, x); }
+                var point = new Point(Marshal.ReadInt32(m.LParam), Marshal.ReadInt32(m.LParam, 4));
+                int index = HeaderAt(point);
+                const int Nowhere = 1, OnItemLabel = 4;
+                Marshal.WriteInt32(m.LParam, 8, index < 0 ? Nowhere : OnItemLabel);
+                m.Result = new IntPtr(index);
                 return;
             }
             base.WndProc(ref m);

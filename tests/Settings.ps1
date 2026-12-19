@@ -31,7 +31,51 @@ $fixture = Join-Path $directory 'settings.json'
 $probe = [Windows.Forms.Timer]@{ Interval = 180 }
 $check = @{ Step = 'Start'; Error = $null }
 
+function Invoke-HeaderPress([int]$x, [int]$y) {
+    # Dispatch directly to this isolated control's WindowTarget. No desktop input.
+    $seen = @{}
+    $down = [Windows.Forms.MouseEventHandler]{ param($sender, $e) $seen.Down = $e.Location }
+    $tabs.Add_MouseDown($down)
+    try {
+        $point = [IntPtr]::new(($y -shl 16) -bor $x)
+        $msg = [Windows.Forms.Message]::Create($tabs.Handle, 0x201, [IntPtr]::new(1), $point)
+        $tabs.WindowTarget.OnMessage([ref]$msg)
+        $msg = [Windows.Forms.Message]::Create($tabs.Handle, 0x202, [IntPtr]::Zero, $point)
+        $tabs.WindowTarget.OnMessage([ref]$msg)
+    } finally { $tabs.Remove_MouseDown($down) }
+    if ($seen.Down -ne [Drawing.Point]::new($x,$y)) {
+        throw "Tab press at ($x,$y) reached the handler at $($seen.Down)."
+    }
+}
+
+function Test-HistoryNavigation {
+    if ($eventPath -ne (Join-Path $directory 'watchdog-events.log')) { throw 'Unexpected log path.' }
+    $tabs.SelectedTab = $monitor
+    foreach ($start in 0,1) {
+        $from = $tabs.GetTabRect($start)
+        $target = $tabs.GetTabRect(2)
+        foreach ($x in ($target.Left + $target.Width/2),($target.Left + 2),($target.Right - 3)) {
+            Invoke-HeaderPress ($from.Left + $from.Width/2) ($from.Top + $from.Height/2)
+            if ($tabs.SelectedIndex -ne $start) { throw 'Could not return to the starting page.' }
+            if ($start) { [void]$appList.Focus() } else { [void]$hostBox.Focus() }
+            $sample = "Simulated event from page $start at $x"
+            [IO.File]::WriteAllText($eventPath, $sample)
+            Invoke-HeaderPress $x ($target.Top + $target.Height/2)
+            if ($tabs.SelectedTab -ne $history -or !$historyBox.Visible -or $historyBox.Text -ne $sample) {
+                throw "Event history did not open and reload from page $start."
+            }
+        }
+    }
+    Invoke-HeaderPress 12 $target.Top
+    if ($tabs.SelectedTab -ne $history) { throw 'Empty strip space changed the selection.' }
+    [IO.File]::WriteAllText($eventPath, 'Refreshed sample')
+    $refresh.PerformClick()
+    if ($historyBox.Text -ne 'Refreshed sample') { throw 'History did not refresh.' }
+    $tabs.SelectedTab = $monitor
+}
+
 function Test-SplitLayout {
+    Test-HistoryNavigation
     $first = $tabs.GetTabRect(0)
     $last = $tabs.GetTabRect(2)
     if ([Math]::Abs($first.Left - ($tabs.ClientSize.Width - $last.Right)) -gt 3 -or
