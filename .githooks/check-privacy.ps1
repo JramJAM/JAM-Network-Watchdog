@@ -93,6 +93,10 @@ try {
     # Git path and blob. Keep prior pairs so older snapshots remain checkable.
     $reviewedScreenshots = @(
         # Reviewed PNGs
+        'docs/screenshots/watchdog-monitoring.png eea74f86f07e0f76ab843d27278383e628214c4c'
+        'docs/screenshots/watchdog-failure-response.png b337616c56bef6e7f8adcdb82b33d090c96c0936'
+        'docs/screenshots/watchdog-event-history.png e4d4ead96651311c6f6431ea39a7a7bc764c7582'
+        'docs/screenshots/watchdog-themes.png 01c1c1130cfd697f75811e9f86f86fb32ed385ef'
         'docs/screenshots/settings-event-history.png 092308482a6859122f2cacb02ac9e78d3786c30c'
         'docs/screenshots/settings-failure-response.png 84cbdee856077315b639caca369cb4d1589669be'
         'docs/screenshots/settings-monitoring.png 08b507b2812263be1313294b5bc20750d2dcf2cb'
