@@ -27,7 +27,7 @@ if (Test-Path -LiteralPath $target) { throw 'The destination already exists. Cho
 # Only runtime inputs and the manual's actual images belong in a distribution.
 $files = [ordered]@{
     "$product.bat" = "$product.bat"
-    "$product Settings.bat" = "app/$product Settings.bat"
+    "$product Settings.bat" = 'settings.bat'
     'src/watchdog-settings.ps1' = 'app/watchdog-settings.ps1'
     'src/watchdog-theme.ps1' = 'app/watchdog-theme.ps1'
     'src/watchdog-theme.cs' = 'app/watchdog-theme.cs'

@@ -37,6 +37,12 @@ read-only review, skip all synchronization and Git changes.
   even in tests. Review for values from other machines. Only add screenshots
   after visual and metadata inspection. Pin each reviewed relative path and
   `git hash-object` ID in the privacy hook, retaining historical pairs.
+- Watchdog has an approved exception to the two-item portable layout.
+  Both the staged folder and the extracted ZIP must have exactly three
+  entries at the application root, `JAM Network Watchdog.bat`, `settings.bat`
+  and `app/`. Preserve that exact case. Keep `JAM Network Watchdog Settings.bat`
+  in the checkout and package its unchanged bytes as `settings.bat`. It opens
+  `app/watchdog-settings.ps1` directly. Ship no second Settings launcher.
 - See [portable builds and release recovery](docs/Releases.md).
   Packaging requires no separate compiler installation. Publishing requires
   an explicit release request. Preserve legacy tags and unrelated assets.

@@ -32,6 +32,14 @@ saves an isolated profile, then checks the new reader and the saved files.
 For later releases also test an upgrade from the latest distinct published
 ZIP. Check the actual layout and checksum before adapting the fixture.
 
+At the next requested release, update the public manual and screenshots
+before choosing the reviewed commit. Explain how to extract the entire ZIP
+into a new folder and point existing Settings shortcuts to the new
+`JAM Network Watchdog\settings.bat`. Keep the old folder until the user has
+verified the shared settings. Retain the safe stopping steps for older
+Startup copies. Closing a running monitor window can trigger live actions,
+and extracting a new version leaves existing Startup copies in place.
+
 ## Build from a reviewed commit
 
 1. Use a clean checkout. Review the complete release history and all package
@@ -49,10 +57,13 @@ ZIP. Check the actual layout and checksum before adapting the fixture.
 
 3. Record the SHA-256 digest. Inspect the ZIP and the extracted files, including
    hidden entries. The ZIP is named `JAM Network Watchdog-YYYYMMDD.zip` using
-   the local date. Its sole directory contains `JAM Network Watchdog.bat` and
-   `app/`. The latter holds `JAM Network Watchdog Settings.bat`, both PowerShell
-   files, the C# helper, `README.md` and its referenced screenshots. The
-   `-TestWorkingTree` build option is for local tests only.
+   the local date. Its sole directory, `JAM Network Watchdog/`, has exactly
+   three entries with this case, `JAM Network Watchdog.bat`, `settings.bat`
+   and `app/`. Verify that `settings.bat` matches the reviewed
+   `JAM Network Watchdog Settings.bat` byte for byte and opens
+   `app/watchdog-settings.ps1` directly. Check `app/` for the three PowerShell
+   scripts, C# helper, theme catalog, `README.md` and referenced screenshots.
+   The `-TestWorkingTree` build option is for local tests only.
 4. Extract that exact ZIP outside the checkout. Test clean startup and a
    side-by-side upgrade using disposable profiles. Check settings, recovery,
    event history, screenshots and both launchers before and after moving the

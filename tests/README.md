@@ -34,9 +34,14 @@ real network outages, system shutdown or a live update to Windows Startup.
 | Sync | Offline simulated GitHub metadata and two local repositories, reviewed ranges, safe fast-forwards, destination checks, divergence, tag preservation and privacy |
 | Package | Temporary portable build, extraction, exact contents, comparison with the staged folder, screenshot decoding, safe defaults, moving the application and collision protection |
 
-For a matching extracted ZIP, run `Launch.ps1` with `-PortableFolder` pointing
-to the folder containing the monitor and `app`. See [release checks](../docs/Releases.md)
-for the previous-version upgrade test and reviewed-commit build.
+Extract a matching ZIP into a new, empty directory. Check that the application
+folder contains exactly `JAM Network Watchdog.bat`, `settings.bat` and `app/`,
+including case. The root `settings.bat` must match the checkout's
+`JAM Network Watchdog Settings.bat` byte for byte and open
+`app/watchdog-settings.ps1` directly. Run `Launch.ps1` with `-PortableFolder`
+pointing to the extracted `JAM Network Watchdog` folder. See
+[release checks](../docs/Releases.md) for the previous-version upgrade test
+and reviewed-commit build.
 
 ## Refresh the manual screenshots
 

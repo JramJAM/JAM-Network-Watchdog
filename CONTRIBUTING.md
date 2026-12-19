@@ -67,10 +67,20 @@ powershell.exe -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File .\t
 
 Omit `-StageOnly` to create a local ZIP in `dist/packages/`. To repeat a
 build, use `-OutputDirectory` with a fresh, empty folder and adjust the test
-path accordingly. Existing outputs are protected. The portable folder contains
-the monitor and `app/`, which holds the Settings launcher, runtime files and
-illustrated manual. See [release checks](docs/Releases.md) for packaging
-from a reviewed commit and testing an upgrade.
+path accordingly. Existing outputs are protected.
+
+Watchdog keeps two separate entry points so users can open Settings safely
+without starting the monitor. The portable folder has exactly three entries.
+
+- `settings.bat` is a byte-for-byte copy of the checkout's
+  `JAM Network Watchdog Settings.bat`. It opens `app/watchdog-settings.ps1`.
+- `JAM Network Watchdog.bat` is the self-contained monitor for Windows Startup.
+- `app/` holds the runtime files, theme catalog and illustrated manual.
+
+Extract the whole ZIP into a new folder. A portable Settings shortcut should
+target `JAM Network Watchdog\settings.bat` in that location. See
+[release checks](docs/Releases.md) for packaging from a reviewed commit and
+testing an upgrade.
 
 ## Submit a change
 

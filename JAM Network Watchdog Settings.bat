@@ -5,6 +5,7 @@ set "WATCHDOG_EDITOR=%~dp0src\watchdog-settings.ps1"
 if not exist "%~dp0..\JAM Network Watchdog.bat" goto launch
 if exist "%~dp0watchdog-settings.ps1" set "WATCHDOG_EDITOR=%~dp0watchdog-settings.ps1"
 :launch
+if /i "%~nx0"=="settings.bat" set "WATCHDOG_EDITOR=%~dp0app\watchdog-settings.ps1"
 if not exist "%WATCHDOG_EDITOR%" (
     echo Settings is missing. Extract the entire JAM Network Watchdog ZIP and try again.
     pause

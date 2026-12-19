@@ -55,8 +55,17 @@ function Write-PreviousProfile {
     if (!(Read-WatchdogSettings).DRY_RUN) { throw 'Expected an isolated dry run.' }
 }
 
+function Assert-PortableRoot([string]$folder) {
+    $items = @(Get-ChildItem -LiteralPath $folder -Force)
+    if ((Compare-Object @("$product.bat", 'settings.bat', 'app') $items.Name -CaseSensitive) -or
+        !(Test-Path -LiteralPath (Join-Path $folder 'app') -PathType Container) -or
+        (Test-Path -LiteralPath (Join-Path $folder "app/$product Settings.bat"))) {
+        throw 'Expected only JAM Network Watchdog.bat, settings.bat and app/ at the portable root.'
+    }
+}
+
 function Assert-PackageContents($Archive, $Destination) {
-    $expected = @("$product.bat", "app/$product Settings.bat", 'app/README.md',
+    $expected = @("$product.bat", 'settings.bat', 'app/README.md',
         'app/watchdog-settings.ps1', 'app/watchdog-theme.cs', 'app/watchdog-theme.ps1',
         'app/watchdog-palettes.ps1', 'app/modern-color-schemes.json')
     [IO.Compression.ZipFile]::ExtractToDirectory($Archive, $Destination)
@@ -79,7 +88,7 @@ function Assert-PackageContents($Archive, $Destination) {
         $manifest = @($expected | ForEach-Object { "$product/$_" })
         if (Compare-Object $manifest $actual -CaseSensitive) { throw 'The ZIP contains missing or extra entries.' }
     } finally { $zip.Dispose() }
-    if (@(Get-ChildItem -LiteralPath $folder -Force).Count -ne 2) { throw 'Unexpected portable folder layout.' }
+    Assert-PortableRoot $folder
     $catalog = Join-Path $app 'modern-color-schemes.json'
     if ((Get-FileHash -LiteralPath $catalog).Hash -ne [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'catalog.sha256')).Trim()) {
         throw 'Unexpected theme catalog in the ZIP.'
@@ -109,6 +118,7 @@ try {
     $blocked = $false
     try { & $build @options -StageOnly } catch { $blocked = $_.Exception.Message -like 'The destination already exists*' }
     if (!$blocked -or $staged.Path -cne (Join-Path $sandbox $product)) { throw 'Unexpected staging destination or overwrite.' }
+    Assert-PortableRoot $staged.Path
     $extracted = Join-Path $clean $product
     function Get-Manifest([string]$base) {
         Get-ChildItem -LiteralPath $base -Recurse -Force -File | ForEach-Object {

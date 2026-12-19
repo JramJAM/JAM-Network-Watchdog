@@ -11,7 +11,8 @@ if (!$batch.Contains("[IO.Path]::Combine(`$startup, 'JAM Network Watchdog.bat')"
     !$batch.Contains('if (-not [IO.File]::Exists($startupCopy) -and -not [IO.File]::Exists($legacyCopy))')) {
     throw 'Startup must recognize both launcher names before creating a copy.'
 }
-if (!$launcher.Contains('%~dp0src\watchdog-settings.ps1') -or !$launcher.Contains('%~dp0watchdog-settings.ps1')) {
+if (!$launcher.Contains('%~dp0src\watchdog-settings.ps1') -or !$launcher.Contains('%~dp0watchdog-settings.ps1') -or
+    !$launcher.Contains('if /i "%~nx0"=="settings.bat" set "WATCHDOG_EDITOR=%~dp0app\watchdog-settings.ps1"')) {
     throw 'Settings launcher target changed.'
 }
 foreach ($file in 'watchdog-settings.ps1', 'watchdog-theme.ps1', 'watchdog-palettes.ps1') {
