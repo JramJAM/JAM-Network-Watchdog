@@ -302,13 +302,13 @@ $status.TextAlign = 'MiddleLeft'
 $status.Name = $hostHint.Name = $ruleHint.Name = 'Hint'
 $startupStatus = Add-Label $form 'Disabling startup keeps any current monitor running until you sign out.' 20 626 728 46
 $startupStatus.TextAlign = 'MiddleLeft'
-$disableStartup = Add-Button $form 'Disable at startup' 766 633 174
-$disableStartup.AccessibleDescription = 'Disable automatic startup at future Windows sign-ins. Current monitoring continues.'
+$startupButton = Add-Button $form 'Disable at startup' 766 633 174
+$startupButton.AccessibleDescription = 'Disable automatic startup at future Windows sign-ins. Current monitoring continues.'
 $reset = Add-Button $form 'Restore defaults' 20 590 158
 $save = Add-Button $form 'Save' 698 590 116
 $save.Name = 'Emphasis'
 $close = Add-Button $form 'Close' 828 590 112
-Set-TabOrder @($paletteButton,$modeButton,$tabs,$reset,$save,$close,$disableStartup)
+Set-TabOrder @($paletteButton,$modeButton,$tabs,$reset,$save,$close,$startupButton)
 Set-TabOrder @($hostBox,$testButton,$testOutput,$ruleBox,$requiredBox,$inputs.STARTUP_GRACE_SECONDS,
     $inputs.HOST_PING_DELAY,$inputs.NORMAL_INTERVAL,$inputs.MAX_FAILS)
 Set-TabOrder @($dryRun,$lock,$shutdown,$inputs.COUNTDOWN_INTERVAL,$inputs.SHUTDOWN_DELAY_MINUTES,
@@ -709,9 +709,22 @@ if (!$SkipStartupCheck) {
     $startupOptions.SignOut = { [WatchdogAppearance.WindowsSession]::RequestSignOut() }
 }
 
+# Explorer records a DWORD state followed by a UTC FILETIME, keyed by filename.
+# An existing Startup item with no explicit Windows preference is enabled.
+function Test-StartupApproval($key, [string]$name) {
+    if (!$key) { return $true }
+    $value = $key.GetValue($name, $null, 'DoNotExpandEnvironmentNames')
+    if ($null -eq $value) { return $true }
+    if ($value.Length -ne 12 -or $key.GetValueKind($name) -ne 'Binary') { throw 'Unknown startup state.' }
+    $state = [BitConverter]::ToUInt32($value, 0)
+    if ($state -notin 2,3,6) { throw 'Unknown startup state.' }
+    return $state -ne 3
+}
+
 function Get-WatchdogStartupState {
     if (!$startupOptions.Folder -or !$startupOptions.KeyPath) { throw 'Startup is unavailable.' }
-    $pending = @()
+    $active = @()
+    $copies = @()
     $warning = ''
     $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startupOptions.KeyPath)
     try {
@@ -728,15 +741,9 @@ function Get-WatchdogStartupState {
                 if (!$launcher.Contains($token)) { throw 'Unrecognized Startup launcher.' }
             }
 
-            # Explorer records a DWORD state followed by a UTC FILETIME, keyed by filename.
-            $value = if ($key) { $key.GetValue($name, $null, 'DoNotExpandEnvironmentNames') }
-            if ($null -ne $value) {
-                if ($value.Count -ne 12 -or $key.GetValueKind($name) -ne 'Binary') { throw 'Unknown startup state.' }
-                $state = [BitConverter]::ToUInt32([byte[]]$value, 0)
-                if ($state -eq 3) { continue }
-                if ($state -notin 2,6) { throw 'Unknown startup state.' }
-            }
-            $pending += $name
+            $copies += $name
+            if (!(Test-StartupApproval $key $name)) { continue }
+            $active += $name
             if ($name -eq 'watchdog.bat') {
                 $warning = 'Windows Startup still has an older launcher. See the upgrade steps in README.md.'
             } elseif ($launcher -cne $source) {
@@ -745,45 +752,123 @@ function Get-WatchdogStartupState {
         }
     } finally { if ($key) { $key.Dispose() } }
     return @{
-        Pending = $pending
-        Disabled = !$pending.Count -and (Test-WatchdogStartupOptOut)
+        Copies = $copies
+        Active = $active
+        OptOut = Test-WatchdogStartupOptOut
         Warning = $warning
     }
 }
 
-function Disable-WatchdogStartup {
-    $gate = Enter-WatchdogGate 'Startup' 1500
+function Disable-WatchdogStartup($before) {
+    if (!$before.OptOut) {
+        [void][IO.Directory]::CreateDirectory($watchdogDirectory)
+        [IO.File]::Open($startupDisabledPath, 'CreateNew', 'Write').Dispose()
+    }
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($startupOptions.KeyPath)
     try {
-        $before = Get-WatchdogStartupState
-        if (!(Test-WatchdogStartupOptOut)) {
-            [void][IO.Directory]::CreateDirectory($watchdogDirectory)
+        $disabled = [BitConverter]::GetBytes([int]3) + [BitConverter]::GetBytes([DateTime]::UtcNow.ToFileTimeUtc())
+        foreach ($name in $before.Active) { $key.SetValue($name, [byte[]]$disabled, 'Binary') }
+    } finally { $key.Dispose() }
+}
+
+function Enable-WatchdogStartup($before) {
+    # Reuse a single recognized launcher, preferring the current name. A running
+    # worker depends on its existing path, even if it belongs to an older version.
+    $name = if ($before.Copies.Count) { $before.Copies[0] } else { "$productName.bat" }
+    $path = [IO.Path]::Combine($startupOptions.Folder, $name)
+    $temporary = $null
+    $cleared = $false
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($startupOptions.KeyPath, $true)
+    try {
+        # A removed copy can leave a disabled or malformed approval record behind.
+        $approved = Test-StartupApproval $key $name
+        if (!$before.Copies.Count) {
+            [void][IO.Directory]::CreateDirectory($startupOptions.Folder)
+            $temporary = $path + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+            [IO.File]::Copy($watchdogPath, $temporary)
+            if ([IO.File]::ReadAllText($temporary) -cne $source) { throw 'Launcher changed. Reopen Settings.' }
+        }
+        if ($before.OptOut) {
+            $marker = [IO.FileInfo]::new($startupDisabledPath)
+            if ($marker.Length -ne 0 -or ($marker.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Unexpected startup preference.'
+            }
+            [IO.File]::Delete($startupDisabledPath)
+            $cleared = $true
+        }
+        # File.Move refuses to replace a file added by someone else.
+        if ($temporary) { [IO.File]::Move($temporary, $path) }
+        if (!$approved) {
+            $enabled = [byte[]]::new(12)
+            $enabled[0] = 2
+            $key.SetValue($name, $enabled, 'Binary')
+        }
+    } catch {
+        if ($cleared -and !(Test-WatchdogStartupOptOut)) {
             [IO.File]::Open($startupDisabledPath, 'CreateNew', 'Write').Dispose()
         }
-        if ($before.Pending.Count) {
-            $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($startupOptions.KeyPath)
-            try {
-                $disabled = [BitConverter]::GetBytes([int]3) + [BitConverter]::GetBytes([DateTime]::UtcNow.ToFileTimeUtc())
-                foreach ($name in $before.Pending) { $key.SetValue($name, [byte[]]$disabled, 'Binary') }
-            } finally { $key.Dispose() }
+        throw
+    } finally {
+        if ($key) { $key.Dispose() }
+        if ($temporary) { [IO.File]::Delete($temporary) }
+    }
+}
+
+function Update-StartupButton {
+    try {
+        $state = Get-WatchdogStartupState
+        if ($state.Active.Count) {
+            $startupButton.Tag = 'Disable'
+            $caption = 'Disable at startup'
+            $hint = 'Automatic startup is on. Disabling it leaves the current monitor running.'
+            $startupStatus.Text = if ($state.Warning) { $state.Warning } else { $hint }
+        } else {
+            $startupButton.Tag = 'Enable'
+            $caption = 'Enable at startup'
+            $hint = 'Enable Watchdog for future sign-ins without starting it now.'
+            $startupStatus.Text = if ($state.OptOut) {
+                'Automatic startup is off. Any running monitor continues until you sign out.'
+            } elseif ($state.Copies.Count) { 'Windows has disabled automatic startup. Enabling it takes effect at sign-in.' }
+            else { 'No Startup copy is installed. Enable automatic startup here or start the monitor manually.' }
         }
-        if (!(Get-WatchdogStartupState).Disabled) { throw 'Could not verify Startup.' }
-    } finally { $gate.ReleaseMutex(); $gate.Dispose() }
+    } catch {
+        $startupButton.Tag = 'Check'
+        $caption = 'Check startup'
+        $hint = $startupStatus.Text = 'Could not verify automatic startup. Check your Startup folder and try again.'
+    }
+    $startupButton.Text = $startupButton.AccessibleName = $caption
+    $startupButton.AccessibleDescription = $hint
 }
 
-$disabledMessage = 'Automatic startup is off. Any running monitor continues until you sign out.'
 if (!$SkipStartupCheck) {
-    try {
-        $startupState = Get-WatchdogStartupState
-        if ($startupState.Disabled) { $startupStatus.Text = $disabledMessage }
-        elseif ($startupState.Warning) { $startupStatus.Text = $startupState.Warning }
-    } catch { $startupStatus.Text = 'The Windows Startup copy could not be verified. Check your Startup folder.' }
+    Update-StartupButton
+    $form.Add_Activated({ if ($startupButton.Enabled) { Update-StartupButton } })
 }
 
-$disableStartup.Add_Click({
-    $disableStartup.Enabled = $false
+$startupButton.Add_Click({
+    $startupButton.Enabled = $false
     try {
-        Disable-WatchdogStartup
-        $startupStatus.Text = $disabledMessage
+        $action = $startupButton.Tag
+        if ($action -notin 'Enable','Disable') { return }
+        $gate = Enter-WatchdogGate 'Startup' 1500
+        try {
+            $before = Get-WatchdogStartupState
+            # If Windows changed while the editor was open, refresh without reversing the user's intent.
+            if ($action -eq 'Enable') {
+                if ($before.Active.Count) { return }
+                Enable-WatchdogStartup $before
+            } else {
+                if (!$before.Active.Count) { return }
+                Disable-WatchdogStartup $before
+            }
+            $after = Get-WatchdogStartupState
+            if ($action -eq 'Enable') {
+                if (!$after.Active.Count -or $after.OptOut) { throw 'Could not verify Startup.' }
+                return
+            }
+            if ($after.Active.Count -or !$after.OptOut) { throw 'Could not verify Startup.' }
+        } finally { $gate.ReleaseMutex(); $gate.Dispose() }
+        Update-StartupButton
         $message = "Watchdog will no longer start automatically when you sign in to Windows.`r`n`r`n" +
             "If Watchdog is running, it will keep monitoring until you sign out.`r`n`r`n" +
             'Signing out closes your apps. Save your work before choosing Sign out now.'
@@ -792,16 +877,19 @@ $disableStartup.Add_Click({
             Show-SettingsError 'Startup is disabled. Save your changes in Settings before signing out of Windows.'
             return
         }
-        if (!(Get-WatchdogStartupState).Disabled) { throw 'Startup changed.' }
+        $latest = Get-WatchdogStartupState
+        if ($latest.Active.Count -or !$latest.OptOut) { throw 'Startup changed.' }
         try {
             if (!(& $startupOptions.SignOut)) { throw 'Sign-out failed.' }
         } catch {
             Show-SettingsError 'Startup is disabled, but Windows could not sign you out. Save your work and sign out from the Start menu.'
         }
     } catch {
-        $startupStatus.Text = 'Startup may still be enabled. Check Windows Startup apps and your Startup folder.'
-        Show-SettingsError 'Could not verify that automatic startup is off. Check the Watchdog files and permissions in your Startup folder, then try again. You have not been signed out.'
-    } finally { $disableStartup.Enabled = $true }
+        Show-SettingsError 'Could not verify the startup change. Check Windows Startup apps, your Startup folder and its permissions, then try again. Your session is unchanged.'
+    } finally {
+        Update-StartupButton
+        $startupButton.Enabled = $true
+    }
 })
 
 # Poll on the UI thread, including during modal dialogs, so changes also reach

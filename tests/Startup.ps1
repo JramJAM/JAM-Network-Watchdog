@@ -38,10 +38,44 @@ function Assert-Disabled {
             [BitConverter]::ToInt64($bytes,4) -gt [DateTime]::UtcNow.ToFileTimeUtc()) {
             throw 'Expected a disabled Startup entry with the current UTC file time.'
         }
-        if ([IO.File]::ReadAllText((Join-Path $simulated $name)) -cne $source) {
+        $expected = if ($name -eq $fixtureNames[0]) { $source } else { $legacyText }
+        if ([IO.File]::ReadAllText((Join-Path $simulated $name)) -cne $expected) {
             throw 'Disabling Startup must leave both launchers intact.'
         }
     }
+}
+
+function Assert-StartupAction([string]$action) {
+    if (!$startupButton.Visible -or !$startupButton.Enabled -or
+        $startupButton.Text -cne "$action at startup" -or $startupButton.AccessibleName -cne $startupButton.Text) {
+        throw "Expected an accessible $action at startup button."
+    }
+}
+
+function Invoke-TestEnable([switch]$Fresh) {
+    Assert-Isolation
+    Assert-StartupAction 'Enable'
+    $callsBefore = $check.Calls
+    $check.Step = 'Enabling'
+    $startupButton.PerformClick()
+    if ($check.Error) { throw $check.Error }
+    Assert-StartupAction 'Disable'
+    if ((Test-WatchdogStartupOptOut) -or $check.Calls -ne $callsBefore -or
+        $testKey.GetValue('Other.bat') -cne 'keep' -or
+        [IO.File]::ReadAllText($currentFile) -cne $source) { throw 'Enabling failed or had unexpected side effects.' }
+    $enabled = $testKey.GetValue($fixtureNames[0])
+    if ($null -ne $enabled -and ($testKey.GetValueKind($fixtureNames[0]) -ne 'Binary' -or
+        $enabled.Length -ne 12 -or [BitConverter]::ToUInt32($enabled,0) -ne 2 -or
+        [BitConverter]::ToInt64($enabled,4) -ne 0)) { throw 'Unexpected enabled Startup value.' }
+    if ($Fresh) {
+        if ([IO.File]::Exists($legacyFile)) { throw 'Enabling created a duplicate launcher.' }
+    } else {
+        $legacy = $testKey.GetValue($fixtureNames[1])
+        if ($legacy.Length -ne 12 -or [BitConverter]::ToUInt32($legacy,0) -ne 3 -or
+            [IO.File]::ReadAllText($legacyFile) -cne $legacyText) { throw 'Legacy launcher changed or was re-enabled.' }
+    }
+    Update-StartupButton
+    Assert-StartupAction 'Disable'
 }
 
 $probe.Add_Tick({
@@ -55,45 +89,84 @@ $probe.Add_Tick({
                 $startupOptions.KeyPath = $testKeyPath
                 $startupOptions.SignOut = $fakeSignOut
                 Assert-Isolation
-                if (!$disableStartup.Visible -or !$disableStartup.Enabled -or
-                    $disableStartup.Text -cne 'Disable at startup' -or !$disableStartup.AccessibleName -or
-                    [Math]::Abs($disableStartup.Right - $close.Right) -gt 1 -or $disableStartup.Top -lt $close.Bottom) {
+                Update-StartupButton
+                if ([Math]::Abs($startupButton.Right - $close.Right) -gt 1 -or $startupButton.Top -lt $close.Bottom) {
                     throw 'The Startup button must be accessible and aligned below Close.'
                 }
+                Invoke-TestEnable -Fresh
+                # The folder changes after discovery. Recheck ownership at click time.
+                $beforeConflict = $testKey.ValueCount
+                [IO.File]::WriteAllText($legacyFile, 'unrelated')
                 $check.Step = 'Unrelated'
-                $disableStartup.PerformClick()
+                Assert-Isolation
+                $startupButton.PerformClick()
                 if ($check.Error) { return }
-                if ($check.Step -ne 'Rejected' -or $check.Calls -or $testKey.ValueCount -ne 1 -or
+                if ($check.Step -ne 'Rejected' -or $check.Calls -or $testKey.ValueCount -ne $beforeConflict -or
+                    (Test-WatchdogStartupOptOut) -or [IO.File]::ReadAllText($currentFile) -cne $source -or
                     [IO.File]::ReadAllText($legacyFile) -cne 'unrelated') { throw 'Unrelated launcher was not protected.' }
-                [IO.File]::Copy($currentFile, $legacyFile, $true)
+                $legacyText = $source + '# Simulated older version'
+                [IO.File]::WriteAllText($legacyFile, $legacyText)
+                Update-StartupButton
+                Assert-StartupAction 'Disable'
                 $hostBox.Text = 'localhost'
                 $check.Step = 'Later'
                 Assert-Isolation
-                $disableStartup.PerformClick()
+                $startupButton.PerformClick()
                 if ($check.Error) { return }
                 if ($check.Step -ne 'Dismissed' -or $check.Calls -or $hostBox.Text -cne 'localhost' -or
                     [IO.File]::Exists($settingsPath)) { throw 'Sign out later changed edits or ended the session.' }
                 Assert-Disabled
+                Assert-StartupAction 'Enable'
+                Update-StartupButton
+                Assert-StartupAction 'Enable'
+                # A locked opt-out must prevent enabling or signing out.
+                $locked = [IO.File]::Open($startupDisabledPath, 'Open', 'Read', 'Read')
+                try {
+                    $check.Step = 'Unrelated'
+                    Assert-Isolation
+                    $startupButton.PerformClick()
+                } finally { $locked.Dispose() }
+                if ($check.Error) { return }
+                if ($check.Step -ne 'Rejected' -or $check.Calls) { throw 'Enable failure was not reported safely.' }
+                Assert-Disabled
+                Assert-StartupAction 'Enable'
+                # Windows can also disable both launchers without an application marker.
+                [IO.File]::Delete($startupDisabledPath)
+                Update-StartupButton
+                Invoke-TestEnable
+                if ($hostBox.Text -cne 'localhost' -or [IO.File]::Exists($settingsPath)) {
+                    throw 'Enabling changed unsaved edits.'
+                }
                 $check.Step = 'Unsaved'
                 Assert-Isolation
-                $disableStartup.PerformClick()
+                $startupButton.PerformClick()
                 if ($check.Error) { return }
                 if ($check.Step -ne 'Protected' -or $check.Calls -or $hostBox.Text -cne 'localhost') {
                     throw 'Sign out now must protect unsaved edits.'
                 }
+                Assert-Disabled
+                Invoke-TestEnable
                 $hostBox.Text = '127.0.0.1'
                 $check.Step = 'Now'
                 Assert-Isolation
-                $disableStartup.PerformClick()
+                $startupButton.PerformClick()
                 if ($check.Error) { return }
                 if ($check.Step -ne 'Handled' -or $check.Calls -ne 1) { throw 'Expected one failed mock sign-out.' }
                 Assert-Disabled
+                Invoke-TestEnable
                 $check.Step = 'Success'
                 $check.Allow = $true
                 Assert-Isolation
-                $disableStartup.PerformClick()
+                $startupButton.PerformClick()
                 if ($check.Error) { return }
                 if ($check.Step -ne 'Requested' -or $check.Calls -ne 2) { throw 'Expected one successful mock request.' }
+                Assert-Disabled
+                Assert-StartupAction 'Enable'
+                # Missing files with a stale disabled record require both installation and approval.
+                [IO.File]::Delete($currentFile)
+                [IO.File]::Delete($legacyFile)
+                Update-StartupButton
+                Invoke-TestEnable -Fresh
                 $check.Step = 'Done'
                 $close.PerformClick()
             }
@@ -147,8 +220,6 @@ if ((Test-Path -LiteralPath $sandbox) -or (Test-Path -LiteralPath "HKCU:\$testKe
 try {
     [void][IO.Directory]::CreateDirectory($simulated)
     [void][IO.Directory]::CreateDirectory($directory)
-    [IO.File]::Copy((Join-Path $root $fixtureNames[0]), $currentFile)
-    [IO.File]::WriteAllText($legacyFile, 'unrelated')
     $testKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($testKeyPath)
     $testKey.SetValue('Other.bat','keep')
     $env:LOCALAPPDATA = $sandbox
@@ -174,4 +245,4 @@ try {
         if (Test-Path -LiteralPath $sandbox) { throw 'Test folder remains.' }
     }
 }
-'PASS: isolated Startup opt-out, protected launchers, unsaved edits, safe default and mock sign-out success and failure.'
+'PASS: isolated Startup install, disable, re-enable, reload, protected launchers, unsaved edits and simulated sign-out.'

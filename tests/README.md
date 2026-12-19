@@ -26,7 +26,7 @@ real network outages, system shutdown or a live update to Windows Startup.
 | --- | --- |
 | Smoke | Both launchers, PowerShell parsing, configuration, legacy app groups, dry run, simulated process matching and Windows appearance |
 | Monitor | Simulated Startup in a private test folder, thresholds, all three rules, interruption, recovery, countdowns, internal errors, damaged profiles, event privacy and log rotation |
-| Startup | Disable at startup in a disposable folder and registry key, protect unrelated files, preserve manual launches and unsaved edits, simulate sign-out without ending a Windows session |
+| Startup | Enable and disable startup in a disposable folder and registry key, protect unrelated files, preserve manual launches and unsaved edits, simulate sign-out without ending a Windows session |
 | AppEditor | Running-app picker with one test process, synthetic file choices, keyboard focus, edit, selection, save, reset and future app fields |
 | Settings | Appearance simulations, text scaling, tab routing, saved history retention, opening cleanup, loopback and cancellation, damaged and older files, backups, unsaved edits, stale writes and canceled live actions |
 | Palette | Catalog approval, toolbar placement, theme selection, saved preferences and contrast overrides |
