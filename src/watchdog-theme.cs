@@ -123,7 +123,7 @@ namespace WatchdogAppearance {
     public sealed class DialogLayout : IDisposable {
         private readonly Size size;
         private readonly Dictionary<Control, Rectangle> bounds = new Dictionary<Control, Rectangle>();
-        private Font body, heading;
+        private Font body, heading, section, emphasis, mono, hint;
         private int lastDpi;
         private float lastScale;
         private Rectangle lastWork;
@@ -160,25 +160,39 @@ namespace WatchdogAppearance {
                 if (rescale) {
                     // Use physical pixels so the PowerShell host's startup DPI
                     // does not determine text size on a different display.
-                    Font oldBody = body, oldHeading = heading;
-                    body = new Font(family, 10f * scale * 96 / 72, GraphicsUnit.Pixel);
+                    Font oldBody = body, oldHeading = heading, oldSection = section, oldEmphasis = emphasis, oldMono = mono, oldHint = hint;
+                    body = new Font(family, (title == null ? 10f : 11f) * scale * 96 / 72, GraphicsUnit.Pixel);
                     form.Font = body;
                     if (form.Controls.ContainsKey("GalleryHeading")) {
                         heading = new Font(family, 23f * scale, FontStyle.Bold, GraphicsUnit.Pixel);
                         form.Controls["GalleryHeading"].Font = heading;
                     }
                     if (title != null) {
-                        heading = new Font(family, 18f * scale * 96 / 72, FontStyle.Bold, GraphicsUnit.Pixel);
+                        heading = new Font(family, 19f * scale, FontStyle.Bold, GraphicsUnit.Pixel);
+                        section = new Font(family, 18f * scale, FontStyle.Bold, GraphicsUnit.Pixel);
+                        emphasis = new Font(body, FontStyle.Bold);
+                        hint = new Font(family, 10f * scale * 96 / 72, GraphicsUnit.Pixel);
+                        mono = new Font("Consolas", 15f * scale, GraphicsUnit.Pixel);
                         title.Font = heading;
                     }
                     if (oldBody != null) oldBody.Dispose();
                     if (oldHeading != null) oldHeading.Dispose();
                     foreach (var pair in bounds) {
-                        var tab = pair.Key as TabControl;
-                        if (tab != null) tab.Padding = new Point((int)(13 * scale), (int)(7 * scale));
+                        switch (pair.Key.Name) {
+                            case "Section": pair.Key.Font = section; break;
+                            case "Emphasis": pair.Key.Font = emphasis; break;
+                            case "Hint": pair.Key.Font = hint; break;
+                            case "HostText": pair.Key.Font = mono; break;
+                        }
+                        var tabs = pair.Key as Tabs;
+                        if (tabs != null) tabs.ItemSize = new Size((int)(166 * scale), (int)(36 * scale));
                         Rectangle r = pair.Value;
                         pair.Key.Bounds = Rectangle.Round(new RectangleF(r.X * scale, r.Y * scale, r.Width * scale, r.Height * scale));
                     }
+                    if (oldSection != null) oldSection.Dispose();
+                    if (oldEmphasis != null) oldEmphasis.Dispose();
+                    if (oldHint != null) oldHint.Dispose();
+                    if (oldMono != null) oldMono.Dispose();
                     lastDpi = dpi;
                     lastScale = textScale;
                 }
@@ -197,6 +211,10 @@ namespace WatchdogAppearance {
         public void Dispose() {
             if (body != null) body.Dispose();
             if (heading != null) heading.Dispose();
+            if (section != null) section.Dispose();
+            if (emphasis != null) emphasis.Dispose();
+            if (hint != null) hint.Dispose();
+            if (mono != null) mono.Dispose();
         }
     }
 
@@ -396,7 +414,52 @@ namespace WatchdogAppearance {
     // The Framework disabled-label renderer embosses text against a light face.
     public class Label : System.Windows.Forms.Label {
         public Color DisabledInk { get; set; }
+        public Color DetailInk { get; set; }
+
+        private void DrawMark(Graphics g) {
+            float size = Name == "Complete" ? Height * .7f : Math.Min(Height, Width);
+            var state = g.Save();
+            g.TranslateTransform(0, (Height - size) / 2);
+            g.ScaleTransform(size / 24, size / 24);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var pen = new Pen(DetailInk, 1.7f)) {
+                if (Name == "NetworkMark") {
+                    g.DrawRectangle(pen, 9, 2, 6, 5);
+                    g.DrawLine(pen, 12, 7, 12, 12);
+                    g.DrawLine(pen, 4, 12, 20, 12);
+                    foreach (int x in new[] {4, 12, 20}) {
+                        g.DrawLine(pen, x, 12, x, 17);
+                        g.DrawRectangle(pen, x - 2.5f, 17, 5, 4);
+                    }
+                } else {
+                    g.DrawEllipse(pen, 2, 2, 20, 20);
+                    if (Name == "InfoMark") {
+                        g.DrawLine(pen, 12, 7, 12, 9);
+                        g.DrawLine(pen, 12, 11, 12, 17);
+                    } else {
+                        g.DrawLines(pen, new[] {new Point(6, 12), new Point(10, 16), new Point(18, 8)});
+                    }
+                }
+            }
+            g.Restore(state);
+        }
+
         protected override void OnPaint(PaintEventArgs e) {
+            if (Name == "Section") {
+                var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+                TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, ForeColor, flags);
+                int end = TextRenderer.MeasureText(e.Graphics, Text, Font, ClientSize, flags).Width;
+                using (var pen = new Pen(ForeColor))
+                    e.Graphics.DrawLine(pen, end + Height / 3, Height / 2, Width, Height / 2);
+                return;
+            }
+            if (Name == "InfoMark" || Name == "NetworkMark" || Name == "Complete") {
+                DrawMark(e.Graphics);
+                if (Name == "Complete")
+                    TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(Height, 0, Width - Height, Height),
+                        ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                return;
+            }
             if (Enabled || DisabledInk.IsEmpty) {
                 base.OnPaint(e);
                 return;
@@ -417,7 +480,10 @@ namespace WatchdogAppearance {
         public Color Surface { get; set; }
         public Color Ink { get; set; }
         public Color Accent { get; set; }
+        public Color SelectedInk { get; set; }
+        public Color Edge { get; set; }
         public Tabs() {
+            SizeMode = TabSizeMode.Fixed;
             SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
         }
         // UserPaint suppresses the framework's normal WM_SETFONT path. The native
@@ -445,17 +511,47 @@ namespace WatchdogAppearance {
                 headerFont = IntPtr.Zero;
             }
         }
+        // Center the native strip without narrowing the pages. Report the same
+        // bounds to accessibility clients and translate native pointer hits back.
+        private int Offset {
+            get { return Math.Max(0, (ClientSize.Width - ItemSize.Width * TabCount) / 2 - 2); }
+        }
+        protected override void WndProc(ref Message m) {
+            const int GetItemRect = 0x130A, HitTest = 0x130D;
+            const int LeftDown = 0x201, LeftDoubleClick = 0x203;
+            if (m.Msg == LeftDown || m.Msg == LeftDoubleClick) {
+                int point = unchecked((int)m.LParam.ToInt64());
+                int x = (short)point - Offset;
+                if (x < 0) return;
+                m.LParam = new IntPtr((point & ~0xffff) | x);
+            }
+            if (m.Msg == HitTest && m.LParam != IntPtr.Zero) {
+                int x = Marshal.ReadInt32(m.LParam);
+                Marshal.WriteInt32(m.LParam, x - Offset);
+                try { base.WndProc(ref m); }
+                finally { Marshal.WriteInt32(m.LParam, x); }
+                return;
+            }
+            base.WndProc(ref m);
+            if (m.Msg == GetItemRect && m.Result != IntPtr.Zero && m.LParam != IntPtr.Zero) {
+                Marshal.WriteInt32(m.LParam, Marshal.ReadInt32(m.LParam) + Offset);
+                Marshal.WriteInt32(m.LParam, 8, Marshal.ReadInt32(m.LParam, 8) + Offset);
+            }
+        }
         protected override void OnPaint(PaintEventArgs e) {
             e.Graphics.Clear(Surface);
-            for (int i = 0; i < TabCount; i++) {
-                Rectangle r = GetTabRect(i);
-                TextRenderer.DrawText(e.Graphics, TabPages[i].Text, Font, r, Ink,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-                if (i == SelectedIndex) {
-                    using (Brush brush = new SolidBrush(Accent))
-                        e.Graphics.FillRectangle(brush, r.Left + 4, r.Bottom - 3, r.Width - 8, 2);
-                    if (Focused && ShowFocusCues)
-                        ControlPaint.DrawBorder(e.Graphics, Rectangle.Inflate(r, -3, -3), Ink, ButtonBorderStyle.Dotted);
+            using (var fill = new SolidBrush(Accent))
+            using (var bold = new Font(Font, FontStyle.Bold))
+            using (var edge = new Pen(Edge)) {
+                for (int i = 0; i < TabCount; i++) {
+                    Rectangle r = GetTabRect(i);
+                    bool selected = i == SelectedIndex;
+                    if (selected) e.Graphics.FillRectangle(fill, r);
+                    e.Graphics.DrawRectangle(edge, r.Left, r.Top, r.Width - (i == TabCount - 1 ? 1 : 0), r.Height - 1);
+                    TextRenderer.DrawText(e.Graphics, TabPages[i].Text, selected ? bold : Font, r, selected ? SelectedInk : Ink,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                    if (selected && Focused && ShowFocusCues)
+                        ControlPaint.DrawBorder(e.Graphics, Rectangle.Inflate(r, -3, -3), SelectedInk, ButtonBorderStyle.Dotted);
                 }
             }
         }

@@ -73,6 +73,11 @@ function Set-ControlAppearance($control, $theme) {
             [WatchdogAppearance.NativeTheme]::Readable($theme.Panel, $subtle, $theme.Text, 4.5)
         }
     }
+    if ($control -is [WatchdogAppearance.Label]) {
+        $control.DetailInk = $theme.AccentInk
+        if ($control.Name -eq 'Section') { $control.ForeColor = $theme.AccentInk }
+        if ($control.Name -eq 'Divider') { $control.BackColor = $theme.Border }
+    }
     if ($control -is [Windows.Forms.TextBoxBase] -or $control -is [Windows.Forms.UpDownBase] -or
         $control -is [Windows.Forms.ComboBox] -or $control -is [Windows.Forms.ListView]) {
         $control.BackColor = $theme.Input
@@ -102,6 +107,10 @@ function Set-ControlAppearance($control, $theme) {
             $control.PressedInk = [Drawing.Color]::Empty
             $control.FocusInk = $theme.Text
             $primary = $control -eq $save -or $control.Name -eq 'DoneTheme'
+            if (!$primary) {
+                $control.FlatAppearance.BorderColor = $theme.AccentInk
+                $control.ForeColor = $theme.AccentInk
+            }
             if ($theme.Custom) {
                 $roles = $theme.Roles
                 $control.FocusInk = $roles.focusIndicator
@@ -117,12 +126,7 @@ function Set-ControlAppearance($control, $theme) {
             } elseif ($primary) {
                 $control.BackColor = $theme.Accent
                 $control.FlatAppearance.BorderColor = $theme.Accent
-                if ([WatchdogAppearance.NativeTheme]::Contrast($theme.Accent, $theme.Text) -lt 4.5) {
-                    $control.ForeColor = Get-WindowsColor Background
-                    if ([WatchdogAppearance.NativeTheme]::Contrast($theme.Accent, $control.ForeColor) -lt 4.5) {
-                        $control.ForeColor = Get-WindowsColor Foreground
-                    }
-                }
+                $control.ForeColor = $theme.ActionInk
                 $control.FocusInk = $control.ForeColor
             }
             foreach ($state in 'MouseOverBackColor','MouseDownBackColor') {
@@ -137,8 +141,9 @@ function Set-ControlAppearance($control, $theme) {
     }
     if ($control -is [WatchdogAppearance.Tabs]) {
         $control.Surface = $theme.Panel
-        $control.Ink = $theme.Text
-        $control.Accent = $theme.Accent
+        $control.Ink = $control.Edge = $theme.AccentInk
+        $control.Accent = if ($theme.Contrast) { [Drawing.SystemColors]::Highlight } else { $theme.Accent }
+        $control.SelectedInk = $theme.ActionInk
     }
     if ($control -is [Windows.Forms.Form]) {
         [WatchdogAppearance.NativeTheme]::Child($control,$theme.Dark)
@@ -173,6 +178,13 @@ function Update-WindowsAppearance {
     }
     if ($key -eq $script:appearanceKey) { return }
     $script:appearanceKey = $key
+    $theme.AccentInk = [WatchdogAppearance.NativeTheme]::Readable($theme.Panel, $theme.Accent, $theme.Text, 4.5)
+    $theme.ActionInk = if ($theme.Contrast) { [Drawing.SystemColors]::HighlightText }
+        elseif ($theme.Custom) { $theme.Roles.onPrimaryAction }
+        elseif ([WatchdogAppearance.NativeTheme]::Contrast($theme.Accent,$theme.Text) -ge 4.5) { $theme.Text }
+        elseif ([WatchdogAppearance.NativeTheme]::Contrast($theme.Accent,(Get-WindowsColor Background)) -ge 4.5) {
+            Get-WindowsColor Background
+        } else { Get-WindowsColor Foreground }
     $paletteButton.Enabled = !$theme.Contrast
     $current = if ($theme.Contrast) { 'Windows contrast theme is active' }
         elseif ($theme.Custom) { $script:palettes[$script:preferredMode].Name }

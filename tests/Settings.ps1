@@ -13,6 +13,11 @@ if (!$Scenario) {
 Add-Type -Name SettingsProbe -Namespace TestDpi -MemberDefinition @"
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 public static extern System.IntPtr SetThreadDpiAwarenessContext(System.IntPtr context);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+private static extern System.IntPtr SendMessage(System.IntPtr window, int message, System.IntPtr w, int[] hit);
+public static int TabAt(System.IntPtr window, int x, int y) {
+    return SendMessage(window, 0x130D, System.IntPtr.Zero, new int[] { x, y, 0 }).ToInt32();
+}
 "@
 [void][TestDpi.SettingsProbe]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))
 Add-Type -AssemblyName System.Windows.Forms
@@ -25,6 +30,48 @@ $directory = Join-Path $sandbox 'NetworkWatchdog'
 $fixture = Join-Path $directory 'settings.json'
 $probe = [Windows.Forms.Timer]@{ Interval = 180 }
 $check = @{ Step = 'Start'; Error = $null }
+
+function Test-SplitLayout {
+    $first = $tabs.GetTabRect(0)
+    $last = $tabs.GetTabRect(2)
+    if ([Math]::Abs($first.Left - ($tabs.ClientSize.Width - $last.Right)) -gt 3 -or
+        $first.Top -ne $last.Top -or $first.Left -lt 0 -or $last.Right -gt $tabs.ClientSize.Width) {
+        throw 'The three settings tabs must be centered in a single row.'
+    }
+    for ($i = 0; $i -lt 3; $i++) {
+        $r = $tabs.GetTabRect($i)
+        if ([TestDpi.SettingsProbe]::TabAt($tabs.Handle, $r.Left + $r.Width/2, $r.Top + $r.Height/2) -ne $i) {
+            throw 'The native tab hit target does not match its label.'
+        }
+    }
+    if ($hostBox.Right -ge $requiredBox.Left -or $hostBox.Left -ne $testOutput.Left -or
+        $hostBox.Right -ne $testOutput.Right -or $hostBox.Bottom -ge $testButton.Top -or
+        $testButton.Bottom -ge $testOutput.Top -or $ruleBox.Bottom -ge $requiredBox.Top) {
+        throw 'The host editor, test results and failure rule no longer fit the split layout.'
+    }
+    $previous = $requiredBox
+    foreach ($field in $inputs.STARTUP_GRACE_SECONDS,$inputs.HOST_PING_DELAY,$inputs.NORMAL_INTERVAL,$inputs.MAX_FAILS) {
+        if ($field.Left -ne $inputs.MAX_FAILS.Left -or $field.Right -ne $inputs.MAX_FAILS.Right -or
+            $field.Left -lt $requiredBox.Left -or $field.Top -le $previous.Bottom) {
+            throw 'The four timing inputs must line up below Required hosts.'
+        }
+        $previous = $field
+    }
+    # Activate each page so Windows Forms applies its current display rectangle.
+    try {
+        foreach ($page in $monitor,$response,$history) {
+            $tabs.SelectedTab = $page
+            foreach ($control in $page.Controls) {
+                if (!$page.ClientRectangle.Contains($control.Bounds)) {
+                    throw "A control on $($page.Text) extends beyond the page."
+                }
+            }
+        }
+        if ($dryRun.Right -ge $appList.Left -or $lock.Right -ge $appList.Left -or $shutdown.Right -ge $appList.Left) {
+            throw 'Failure actions and the app list must occupy separate columns.'
+        }
+    } finally { $tabs.SelectedTab = $monitor }
+}
 
 function Test-Appearance {
     $readTheme = (Get-Command Get-WindowsAppearance).ScriptBlock
@@ -61,7 +108,7 @@ function Test-Appearance {
         if ((Get-WindowsAppearance).Dark -eq $dark -or $modeButton.ShowSun -eq $symbol -or
             [IO.File]::ReadAllText($appearancePath) -ne $expected -or $form.BackColor -eq $original -or
             ($form.Controls | Where-Object Text -eq 'Follow Windows')) { throw 'Unexpected appearance after switching.' }
-        foreach ($control in $save,$hostBox,$appList,$ruleBox,$historyBox) {
+        foreach ($control in $save,$hostBox,$appList,$ruleBox,$historyBox,$testButton) {
             if (!$control.AccessibleName -or
                 [WatchdogAppearance.NativeTheme]::Contrast($control.BackColor,$control.ForeColor) -lt 4.5) {
                 throw "Control contrast or accessible name missing for $($control.AccessibleName)."
@@ -69,14 +116,17 @@ function Test-Appearance {
         }
         if (!$tabs.AccessibleName -or [WatchdogAppearance.NativeTheme]::Contrast($tabs.Surface,$tabs.Ink) -lt 4.5 -or
             [WatchdogAppearance.NativeTheme]::Contrast($removeApp.BackColor, $removeApp.DisabledInk) -lt 4.5 -or
+            [WatchdogAppearance.NativeTheme]::Contrast($tabs.Accent,$tabs.SelectedInk) -lt 4.5 -or
             $tabs.Accent -ne (Get-WindowsAppearance).Accent) { throw 'Disabled text or accent did not adapt.' }
         $modeButton.PerformClick()
         if ($form.BackColor -ne $original -or $modeButton.ShowSun -ne $symbol -or
             [IO.File]::ReadAllText($appearancePath) -ne 'System') { throw 'Did not resume the Windows app mode.' }
     }
+    Test-SplitLayout
     $bounds = $title.Bounds
     $simulate.Scale = 2
     Update-WindowsAppearance
+    Test-SplitLayout
     if ($title.PreferredWidth -gt $title.Width -or [Math]::Abs($title.Width - 2 * $bounds.Width) -gt 1 -or
         $inputs.MAX_FAILS.Bottom -gt $monitor.ClientSize.Height) { throw 'Large text clipped a control.' }
     $form.AutoScrollPosition = [Drawing.Point]::new(0,9999)
@@ -110,7 +160,18 @@ $probe.Add_Tick({
             }
             'Ping' {
                 if ($timer.Enabled) { return }
-                if ($testOutput.Text -notlike '*Reply from 127.0.0.1*') { throw 'Loopback test failed.' }
+                if ($testStatus.Name -ne 'Complete' -or $testOutput.Text -notlike '*Reply from 127.0.0.1*') { throw 'Loopback test failed.' }
+                # Supply a completed timeout before the first timer tick, without contacting a host.
+                $check.Step = 'NoReply'
+                $testButton.PerformClick()
+                $mock = [Threading.Tasks.TaskCompletionSource[object]]::new()
+                $mock.SetResult([pscustomobject]@{ Status = 'TimedOut' })
+                $hostTest.Task = $mock.Task
+            }
+            'NoReply' {
+                if ($timer.Enabled) { return }
+                if ($testStatus.Name -eq 'Complete' -or $testStatus.Text -ne 'Some hosts did not reply.' -or
+                    $testOutput.Text -notlike '*No reply (TimedOut)*') { throw 'A failed ping looked successful.' }
                 $check.Step = 'Repair'
             }
             'Repair' {

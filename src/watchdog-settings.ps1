@@ -79,7 +79,7 @@ function Write-SettingsFile([string]$path, [string]$content) {
 $previousDpiContext = [WatchdogAppearance.NativeTheme]::SetThreadDpiAwarenessContext([IntPtr]::new(-4))
 $form = [Windows.Forms.Form]@{
     Text = "$productName Settings"
-    ClientSize = [Drawing.Size]::new(650, 686)
+    ClientSize = [Drawing.Size]::new(960, 634)
     FormBorderStyle = 'FixedDialog'
     MaximizeBox = $false
     StartPosition = 'CenterScreen'
@@ -126,7 +126,7 @@ function Add-CheckBox($parent, $caption, $x, $y) {
         AccessibleName = $caption
         AccessibleRole = 'CheckButton'
         Location = [Drawing.Point]::new($x, $y)
-        Size = [Drawing.Size]::new(550, 27)
+        Size = [Drawing.Size]::new(440, 27)
     }
     $parent.Controls.Add($box)
     return $box
@@ -135,12 +135,24 @@ function Set-TabOrder([Windows.Forms.Control[]]$controls) {
     for ($index = 0; $index -lt $controls.Length; $index++) { $controls[$index].TabIndex = $index }
 }
 
-$title = Add-Label $form $productName 20 14 498 34
+function Add-Section($page, $caption, $x, $y, $width = 440) {
+    $label = Add-Label $page $caption $x $y $width 30
+    $label.Name = 'Section'
+}
+function Add-Rule($parent, $x, $y, $width, $height) {
+    $line = Add-Label $parent '' $x $y $width $height
+    $line.Name = 'Divider'
+}
+
+$mark = Add-Label $form '' 20 11 25 28
+$mark.Name = 'NetworkMark'
+$title = Add-Label $form $form.Text 53 10 740 32
+$title.TextAlign = 'MiddleLeft'
 $modeTip = [Windows.Forms.ToolTip]::new()
-$paletteButton = Add-Button $form '' 556 14 34
+$paletteButton = Add-Button $form '' 830 10 50
 $paletteButton.Name = 'ThemePickerButton'
 $paletteButton.Add_Click({ Show-WatchdogPalettes })
-$modeButton = Add-Button $form '' 596 14 34
+$modeButton = Add-Button $form '' 890 10 50
 $modeButton.Name = 'ModeButton'
 $paletteButton.Height = $modeButton.Height = 34
 $modeButton.Add_Click({
@@ -152,8 +164,8 @@ $modeButton.Add_Click({
     Set-WatchdogAppearance $nextMode
 })
 $tabs = [WatchdogAppearance.Tabs]@{
-    Location = [Drawing.Point]::new(20, 58)
-    Size = [Drawing.Size]::new(610, 526)
+    Location = [Drawing.Point]::new(4, 54)
+    Size = [Drawing.Size]::new(952, 518)
     AccessibleName = 'Settings pages'
 }
 $form.Controls.Add($tabs)
@@ -164,60 +176,82 @@ foreach ($tab in $monitor, $response, $history) {
     $tabs.TabPages.Add($tab)
 }
 
-$null = Add-Label $monitor 'Monitored hosts (one hostname or IP address per line)' 16 12 568 24
-$hostBox = Add-TextBox $monitor 'Monitored hosts' 16 38 568 65
-$testButton = Add-Button $monitor 'Test hosts' 16 112 105
-$testStatus = Add-Label $monitor 'Ping the hosts entered above.' 132 117 440 24
-$testOutput = Add-TextBox $monitor 'Host test results' 16 152 568 61
+foreach ($page in $monitor,$response) { Add-Rule $page 472 14 1 448 }
+Add-Section $monitor 'Hosts' 12 16
+$hostHeading = Add-Label $monitor 'Monitored hosts' 12 56 156 25
+$hostHeading.Name = 'Emphasis'
+$hostHint = Add-Label $monitor 'One hostname or IP address per line.' 170 56 282 25
+$hostHint.TextAlign = 'TopRight'
+$hostBox = Add-TextBox $monitor 'Monitored hosts' 12 84 440 172
+$hostBox.AccessibleDescription = $hostHint.Text
+$testButton = Add-Button $monitor 'Test hosts' 12 270 122
+$testStatus = Add-Label $monitor 'Ping the hosts entered above.' 150 270 302 32
+$testStatus.TextAlign = 'MiddleLeft'
+$resultHeading = Add-Label $monitor 'Host test results' 12 316 440 25
+$resultHeading.Name = 'Emphasis'
+$testOutput = Add-TextBox $monitor 'Host test results' 12 343 440 110
 $testOutput.ReadOnly = $true
+$hostBox.Name = $testOutput.Name = 'HostText'
 
-$null = Add-Label $monitor 'Failure rule' 16 227 115 24
+Add-Section $monitor 'Failure rule' 492 16
+$null = Add-Label $monitor 'Failure rule' 492 57 105 25
 $ruleBox = [Windows.Forms.ComboBox]@{
     DropDownStyle = 'DropDownList'
-    Location = [Drawing.Point]::new(141, 224)
-    Size = [Drawing.Size]::new(443, 27)
+    Location = [Drawing.Point]::new(602, 55)
+    Size = [Drawing.Size]::new(330, 27)
     AccessibleName = 'Failure rule'
 }
 $ruleKeys = @($failureRules.Keys)
 $ruleBox.Items.AddRange([object[]]@($failureRules.Values))
 $monitor.Controls.Add($ruleBox)
-$ruleHint = Add-Label $monitor '' 16 256 568 24
-$requiredLabel = Add-Label $monitor 'Required hosts (from the monitored list)' 16 282 568 24
-$requiredBox = Add-TextBox $monitor 'Required hosts' 16 306 568 38
+$info = Add-Label $monitor '' 492 91 21 22
+$info.Name = 'InfoMark'
+$ruleHint = Add-Label $monitor '' 520 92 412 44
+$requiredLabel = Add-Label $monitor 'Required hosts (from the monitored list)' 492 136 440 24
+$requiredBox = Add-TextBox $monitor 'Required hosts' 492 162 440 78
+$requiredBox.Name = 'HostText'
+Add-Section $monitor 'Timing' 492 259
 
 $inputs = @{}
-$monitorY = 350
-$responseY = 366
+$monitorY = 301
+$responseY = 302
 foreach ($field in $watchdogNumbers) {
     if ($field.Key -in 'COUNTDOWN_INTERVAL', 'SHUTDOWN_DELAY_MINUTES') {
         $page = $response
         $y = $responseY
-        $responseY += 30
+        $responseY += 40
+        $x = 12
     } else {
         $page = $monitor
         $y = $monitorY
-        $monitorY += 32
+        $monitorY += 39
+        $x = 492
     }
-    $null = Add-Label $page $field.Label 16 ($y + 2) 390 24
+    $null = Add-Label $page $field.Label $x ($y + 2) 286 26
     $inputBox = [Windows.Forms.NumericUpDown]@{
         Minimum = $field.Min
         Maximum = $field.Max
-        Location = [Drawing.Point]::new(428, $y)
-        Size = [Drawing.Size]::new(156, 27)
+        Location = [Drawing.Point]::new(($x + 300), $y)
+        Size = [Drawing.Size]::new(140, 27)
         AccessibleName = $field.Label
     }
     $page.Controls.Add($inputBox)
     $inputs[$field.Key] = $inputBox
 }
 
-$dryRun = Add-CheckBox $response 'Dry run' 16 14
-$null = Add-Label $response 'Log the selected actions without performing them.' 36 42 540 25
-$null = Add-Label $response 'When a host check triggers a response or the monitor closes unexpectedly' 16 72 568 24
-$lock = Add-CheckBox $response 'Lock the workstation' 16 95
-$null = Add-Label $response 'Force-close checked apps (all matching instances)' 16 135 435 24
+Add-Section $response 'Actions' 12 16
+$dryRun = Add-CheckBox $response 'Dry run' 12 55
+$null = Add-Label $response 'Log the selected actions without performing them.' 32 86 420 42
+$null = Add-Label $response 'These actions apply when a host check triggers a response or the monitor closes unexpectedly.' 12 133 440 50
+$lock = Add-CheckBox $response 'Lock the workstation' 12 190
+$shutdown = Add-CheckBox $response 'Schedule a forced shutdown' 12 226
+Add-Section $response 'Shutdown timing' 12 263
+$null = Add-Label $response 'In live mode, a delay of 0 minutes shuts down Windows immediately. Unsaved work may be lost.' 12 392 440 60
+Add-Section $response 'Apps to force-close' 492 16
+$null = Add-Label $response 'Force-close checked apps (all matching instances)' 492 57 440 25
 $appList = [Windows.Forms.ListView]@{
-    Location = [Drawing.Point]::new(16, 161)
-    Size = [Drawing.Size]::new(435, 153)
+    Location = [Drawing.Point]::new(492, 90)
+    Size = [Drawing.Size]::new(440, 275)
     AccessibleName = 'Apps to force-close'
     View = 'Details'
     HeaderStyle = 'None'
@@ -228,31 +262,35 @@ $appList = [Windows.Forms.ListView]@{
 }
 [void]$appList.Columns.Add('Executable', -2)
 $response.Controls.Add($appList)
-$addApp = Add-Button $response 'Add app...' 464 134 120
-$browseApps = Add-Button $response 'Browse...' 464 171 120
-$editApp = Add-Button $response 'Edit...' 464 208 120
-$removeApp = Add-Button $response 'Remove' 464 245 120
-$uncheckApps = Add-Button $response 'Uncheck all' 464 282 120
+$addApp = Add-Button $response 'Add app...' 492 379 215
+$browseApps = Add-Button $response 'Browse...' 717 379 215
+$editApp = Add-Button $response 'Edit...' 492 421 140
+$removeApp = Add-Button $response 'Remove' 642 421 140
+$uncheckApps = Add-Button $response 'Uncheck all' 792 421 140
 $modeTip.SetToolTip($addApp, 'Type an .exe name or choose a running process.')
 $modeTip.SetToolTip($browseApps, 'Add one or more .exe files by name.')
-$shutdown = Add-CheckBox $response 'Schedule a forced shutdown' 16 327
 
-$null = Add-Label $history 'Host and app numbers refer to the lists when monitoring started.' 16 15 568 27
-$historyBox = Add-TextBox $history "$productName event history" 16 48 568 382
+Add-Section $history 'Recent events' 12 16 920
+$null = Add-Label $history 'Host and app numbers refer to the lists when monitoring started.' 12 57 920 24
+$historyBox = Add-TextBox $history "$productName event history" 12 86 920 321
 $historyBox.ReadOnly = $true
-$refresh = Add-Button $history 'Refresh' 16 441 102
-$historyStatus = Add-Label $history '' 129 448 455 23
+$refresh = Add-Button $history 'Refresh' 12 421 122
+$historyStatus = Add-Label $history '' 150 427 775 25
 
-$status = Add-Label $form "Saved settings take effect when $productName restarts." 20 590 610 22
-$startupStatus = Add-Label $form '' 20 613 610 24
-$reset = Add-Button $form 'Restore defaults' 20 643 145
-$save = Add-Button $form 'Save' 441 643 89
-$close = Add-Button $form 'Close' 541 643 89
+Add-Rule $form 0 577 960 1
+$status = Add-Label $form "Saved settings take effect when $productName restarts." 192 581 490 48
+$status.TextAlign = 'MiddleLeft'
+$status.Name = $hostHint.Name = $ruleHint.Name = 'Hint'
+$startupStatus = Add-Label $form '' 20 634 920 28
+$reset = Add-Button $form 'Restore defaults' 20 590 158
+$save = Add-Button $form 'Save' 698 590 116
+$save.Name = 'Emphasis'
+$close = Add-Button $form 'Close' 828 590 112
 Set-TabOrder @($paletteButton,$modeButton,$tabs,$reset,$save,$close)
 Set-TabOrder @($hostBox,$testButton,$testOutput,$ruleBox,$requiredBox,$inputs.STARTUP_GRACE_SECONDS,
     $inputs.HOST_PING_DELAY,$inputs.NORMAL_INTERVAL,$inputs.MAX_FAILS)
-Set-TabOrder @($dryRun,$lock,$appList,$addApp,$browseApps,$editApp,$removeApp,$uncheckApps,
-    $shutdown,$inputs.COUNTDOWN_INTERVAL,$inputs.SHUTDOWN_DELAY_MINUTES)
+Set-TabOrder @($dryRun,$lock,$shutdown,$inputs.COUNTDOWN_INTERVAL,$inputs.SHUTDOWN_DELAY_MINUTES,
+    $appList,$addApp,$browseApps,$editApp,$removeApp,$uncheckApps)
 Set-TabOrder @($historyBox,$refresh)
 $form.ActiveControl = $tabs
 $form.CancelButton = $close
@@ -263,9 +301,9 @@ function Update-RuleControls {
     $requiredBox.Enabled = $required
     $requiredLabel.Enabled = $required
     $ruleHint.Text = if ($required) {
-        'All required hosts must reply in the same check to clear a failure.'
+        'All required hosts must reply in one round to clear a failure.'
     } else {
-        'All monitored hosts must reply in the same check to clear a failure.'
+        'All monitored hosts must reply in one round to clear a failure.'
     }
 }
 function Update-ShutdownControls {
@@ -553,6 +591,8 @@ function Stop-HostTest($message) {
 }
 $testButton.Add_Click({
     if ($timer.Enabled) { Stop-HostTest 'Host test canceled.'; return }
+    $testStatus.Name = ''
+    $hostTest.Replies = 0
     $testOutput.Clear()
     try {
         $hostTest.Names = @(ConvertTo-WatchdogHosts $hostBox.Text)
@@ -568,7 +608,10 @@ $testButton.Add_Click({
 })
 $timer.Add_Tick({
     if ($hostTest.Index -ge $hostTest.Names.Count) {
-        Stop-HostTest 'Host test complete.'
+        if ($hostTest.Replies -eq $hostTest.Names.Count) {
+            $testStatus.Name = 'Complete'
+            Stop-HostTest 'Host test complete.'
+        } else { Stop-HostTest 'Some hosts did not reply.' }
         return
     }
     $name = $hostTest.Names[$hostTest.Index]
@@ -587,6 +630,7 @@ $timer.Add_Tick({
         } else {
             $reply = $hostTest.Task.GetAwaiter().GetResult()
             $result = if ($reply.Status -eq 'Success') {
+                $hostTest.Replies++
                 "Reply from $($reply.Address) in $($reply.RoundtripTime) ms."
             } else {
                 "No reply ($($reply.Status))."
@@ -632,6 +676,8 @@ if ($startupFolder) {
         $startupStatus.Text = 'The Windows Startup copy could not be checked.'
     }
 }
+$startupStatus.Visible = [bool]$startupStatus.Text
+if ($startupStatus.Text) { $form.ClientSize = [Drawing.Size]::new(960, 664) }
 # Poll on the UI thread, including during modal dialogs, so changes also reach
 # controls on inactive tabs without disturbing the editor's current values.
 $appearanceTimer = [Windows.Forms.Timer]@{ Interval = 750 }

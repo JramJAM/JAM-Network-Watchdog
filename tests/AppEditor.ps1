@@ -24,7 +24,7 @@ $probe.Add_Tick({
     try {
         if ($settingsPath -ne $fixture -or !$dryRun.Checked) { throw 'Expected isolated dry run.' }
         if ($test.Step -eq 'Start') {
-            if ($form.Text -cne 'JAM Network Watchdog Settings' -or $title.Text -cne 'JAM Network Watchdog' -or
+            if ($form.Text -cne 'JAM Network Watchdog Settings' -or $title.Text -cne 'JAM Network Watchdog Settings' -or
                 $historyBox.AccessibleName -cne 'JAM Network Watchdog event history') {
                 throw 'Unexpected Settings window name, heading or event history label.'
             }
@@ -53,8 +53,8 @@ $probe.Add_Tick({
                 throw 'Saving without visiting Failure response lost apps.'
             }
             $tabs.SelectedTab = $response
-            Assert-TabOrder $form @($tabs,$dryRun,$lock,$appList,$addApp,$browseApps,$uncheckApps,
-                $shutdown,$inputs.COUNTDOWN_INTERVAL,$inputs.SHUTDOWN_DELAY_MINUTES,$reset)
+            Assert-TabOrder $form @($tabs,$dryRun,$lock,$shutdown,$inputs.COUNTDOWN_INTERVAL,$inputs.SHUTDOWN_DELAY_MINUTES,
+                $appList,$addApp,$browseApps,$uncheckApps,$reset)
             if ($appList.CheckedItems.Count -ne 1 -or $appList.Columns[0].Width -lt 100) {
                 throw 'Saved app is not visible and checked.'
             }
