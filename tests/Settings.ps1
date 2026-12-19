@@ -15,6 +15,14 @@ Add-Type -Name SettingsProbe -Namespace TestDpi -MemberDefinition @"
 public static extern System.IntPtr SetThreadDpiAwarenessContext(System.IntPtr context);
 [System.Runtime.InteropServices.DllImport("user32.dll")]
 private static extern System.IntPtr SendMessage(System.IntPtr window, int message, System.IntPtr w, int[] hit);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+private static extern System.IntPtr SendMessage(System.IntPtr window, int message, System.IntPtr w, System.IntPtr point);
+[System.Runtime.InteropServices.DllImport("user32.dll")]
+public static extern System.IntPtr ChildWindowFromPointEx(System.IntPtr window, long point, uint flags);
+public static int WindowHit(System.IntPtr window, int x, int y) {
+    var screen = new System.IntPtr((y << 16) | (x & 0xffff));
+    return SendMessage(window, 0x84, System.IntPtr.Zero, screen).ToInt32();
+}
 public static int TabAt(System.IntPtr window, int x, int y) {
     return SendMessage(window, 0x130D, System.IntPtr.Zero, new int[] { x, y, 0 }).ToInt32();
 }
@@ -30,6 +38,19 @@ $directory = Join-Path $sandbox 'NetworkWatchdog'
 $fixture = Join-Path $directory 'settings.json'
 $probe = [Windows.Forms.Timer]@{ Interval = 180 }
 $check = @{ Step = 'Start'; Error = $null }
+
+function Assert-HeaderRouting([int]$x, [int]$y) {
+    # Windows asks WM_NCHITTEST before a press reaches the control. A direct
+    # WindowTarget call alone bypasses HTTRANSPARENT on the native tab strip.
+    $screen = $tabs.PointToScreen([Drawing.Point]::new($x, $y))
+    $local = $form.PointToClient($screen)
+    if (!$form.ClientRectangle.Contains($local)) { return } # Scrolled out at large text sizes.
+    $packed = ([long]$local.Y -shl 32) -bor $local.X
+    $child = [TestDpi.SettingsProbe]::ChildWindowFromPointEx($form.Handle, $packed, 7)
+    if ($child -ne $tabs.Handle) { throw 'Another control covers a tab header.' }
+    $hit = [TestDpi.SettingsProbe]::WindowHit($child, $screen.X, $screen.Y)
+    if ($hit -ne 1) { throw "Expected HTCLIENT at tab point ($x,$y), got $hit." }
+}
 
 function Invoke-HeaderPress([int]$x, [int]$y) {
     # Dispatch directly to this isolated control's WindowTarget. No desktop input.
@@ -75,19 +96,22 @@ function Test-HistoryNavigation {
 }
 
 function Test-SplitLayout {
-    Test-HistoryNavigation
     $first = $tabs.GetTabRect(0)
     $last = $tabs.GetTabRect(2)
     if ([Math]::Abs($first.Left - ($tabs.ClientSize.Width - $last.Right)) -gt 3 -or
         $first.Top -ne $last.Top -or $first.Left -lt 0 -or $last.Right -gt $tabs.ClientSize.Width) {
         throw 'The three settings tabs must be centered in a single row.'
     }
-    for ($i = 0; $i -lt 3; $i++) {
+    foreach ($i in 2,1,0) {
         $r = $tabs.GetTabRect($i)
+        foreach ($x in ($r.Left + $r.Width/2),($r.Left + 2),($r.Right - 3)) {
+            Assert-HeaderRouting $x ($r.Top + $r.Height/2)
+        }
         if ([TestDpi.SettingsProbe]::TabAt($tabs.Handle, $r.Left + $r.Width/2, $r.Top + $r.Height/2) -ne $i) {
             throw 'The native tab hit target does not match its label.'
         }
     }
+    Test-HistoryNavigation
     if ($hostBox.Right -ge $requiredBox.Left -or $hostBox.Left -ne $testOutput.Left -or
         $hostBox.Right -ne $testOutput.Right -or $hostBox.Bottom -ge $testButton.Top -or
         $testButton.Bottom -ge $testOutput.Top -or $ruleBox.Bottom -ge $requiredBox.Top) {

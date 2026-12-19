@@ -531,7 +531,16 @@ namespace WatchdogAppearance {
             get { return Math.Max(0, (ClientSize.Width - ItemSize.Width * TabCount) / 2 - 2); }
         }
         protected override void WndProc(ref Message m) {
-            const int GetItemRect = 0x130A, HitTest = 0x130D;
+            const int WindowHitTest = 0x84, Client = 1, GetItemRect = 0x130A, HitTest = 0x130D;
+            // The native strip treats the space beyond its left-aligned items as
+            // transparent. Claim the painted headers before Windows routes input.
+            if (m.Msg == WindowHitTest) {
+                var screen = new Point(unchecked((int)m.LParam.ToInt64()));
+                if (HeaderAt(PointToClient(screen)) >= 0) {
+                    m.Result = new IntPtr(Client);
+                    return;
+                }
+            }
             if (m.Msg == HitTest && m.LParam != IntPtr.Zero) {
                 var point = new Point(Marshal.ReadInt32(m.LParam), Marshal.ReadInt32(m.LParam, 4));
                 int index = HeaderAt(point);
