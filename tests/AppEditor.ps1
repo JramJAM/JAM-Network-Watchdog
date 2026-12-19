@@ -37,7 +37,16 @@ $probe.Add_Tick({
             Assert-TabOrder $form @($tabs,$hostBox,$testButton,$testOutput,$ruleBox,$inputs.STARTUP_GRACE_SECONDS,
                 $inputs.HOST_PING_DELAY,$inputs.NORMAL_INTERVAL,$inputs.MAX_FAILS,$reset,$save,$close)
             $tabs.SelectedTab = $history
-            Assert-TabOrder $form @($tabs,$historyBox,$refresh,$reset)
+            Assert-TabOrder $form @($tabs,$historyBox,$refresh,$historyDays,$reset)
+            if ($historyDays.AccessibleName -cne 'Days to keep' -or $historyDays.Minimum -ne 1 -or
+                $historyDays.Maximum -ne 9999 -or $historyDays.Value -ne 1 -or $historyDays.DecimalPlaces -ne 0) {
+                throw 'Days to keep must default to one whole day and support 1 through 9999.'
+            }
+            if ([Math]::Abs($historyDays.Right - $historyBox.Right) -gt 1 -or
+                $historyDays.Left -le $historyStatus.Right -or $historyDays.Top -ge $refresh.Bottom -or
+                $historyDays.Bottom -le $refresh.Top -or !$history.ClientRectangle.Contains($historyDays.Bounds)) {
+                throw 'Days to keep must fit at the right end of the Refresh row.'
+            }
             $tabs.SelectedTab = $monitor
             # Saving the Monitoring tab alone should preserve the unseen list.
             $example = Read-WatchdogSettings
@@ -75,14 +84,22 @@ $probe.Add_Tick({
             $test.Step = 'Edit'
             $editApp.PerformClick()
             if ($test.Error) { return }
+            $tabs.SelectedTab = $history
+            $historyDays.Value = 9999
             $test.Step = 'Save'
             $save.PerformClick()
             $stored = Read-WatchdogSettings
+            if ($stored.HISTORY_DAYS -ne 9999 -or ([IO.File]::ReadAllText($fixture) | ConvertFrom-Json).HISTORY_DAYS -ne 9999) {
+                throw 'Save did not persist the selected history retention period.'
+            }
             if ($stored.CLOSE_APPS.Count -ne 4 -or $stored.CLOSE_APPS[3].Enabled -or
                 $stored.CLOSE_APPS[3].Image -cne 'Renamed.exe') { throw 'Edit or save failed.' }
             if ($script:watchdogAppExtras['Example Saved.exe'].Future.Option -ne 7 -or
                 $script:watchdogAppExtras['Renamed.exe'].Future.Option -ne 8) { throw 'Unchecking or renaming lost app metadata.' }
+            $historyDays.Value = 2
             Set-FormValues $stored
+            if ($historyDays.Value -ne 9999) { throw 'Reloading saved settings lost the history retention period.' }
+            $tabs.SelectedTab = $response
             if ($appList.CheckedItems.Count -ne 2) { throw 'Lost saved check marks.' }
             foreach ($row in $appList.Items) { $row.Selected = $true }
             $removeApp.PerformClick()
@@ -90,12 +107,14 @@ $probe.Add_Tick({
             Set-FormValues $stored
             $beforeReset = [IO.File]::ReadAllText($fixture)
             $reset.PerformClick()
+            if ($historyDays.Value -ne 1) { throw 'Restore defaults did not reset Days to keep.' }
             if ($hostBox.Text -ne '127.0.0.1' -or $requiredBox.Text -or $appList.Items.Count -or !$dryRun.Checked) {
                 throw 'Restore defaults must show loopback, no apps and dry run.'
             }
             if ([IO.File]::ReadAllText($fixture) -cne $beforeReset) { throw 'Reset changed settings before Save.' }
             $save.PerformClick()
             $restored = Read-WatchdogSettings
+            if ($restored.HISTORY_DAYS -ne 1) { throw 'Saving restored defaults did not retain the one-day period.' }
             if ($restored.TARGETS -ne '127.0.0.1' -or $restored.CLOSE_APPS.Count -or !$restored.DRY_RUN) {
                 throw 'Could not save safe defaults.'
             }
@@ -137,4 +156,4 @@ try {
     if ([IO.Directory]::Exists($sandbox)) { [IO.Directory]::Delete($sandbox) }
     if (Test-Path -LiteralPath $sandbox) { throw "Test directory remains at $sandbox" }
 }
-Write-Output 'PASS: tab order, picker, validation, edit, file selection, check marks, metadata, save, remove and reset.'
+Write-Output 'PASS: tab order, history retention, picker, validation, edit, file selection, check marks, metadata, save, remove and reset.'

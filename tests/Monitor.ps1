@@ -150,6 +150,10 @@ try {
     if (!$fallback.Settings.DRY_RUN -or $fallback.Settings.TARGETS -ne '127.0.0.1' -or
         [IO.File]::ReadAllText($settingsPath) -ne '{broken.invalid' -or
         [IO.File]::ReadAllText($eventPath).Contains('broken.invalid')) { throw 'Unsafe damaged profile handling.' }
+    $expired = '2000-01-01 00:00:00 +00:00  Expired'
+    [IO.File]::WriteAllLines($eventPath, [string[]]@($expired))
+    Write-WatchdogEvent 'Append without retention cleanup'
+    if ([IO.File]::ReadAllLines($eventPath)[0] -cne $expired) { throw 'Monitor applied age-based cleanup.' }
     foreach ($iteration in 1,2) {
         [IO.File]::WriteAllBytes($eventPath, [byte[]]::new(1MB))
         Write-WatchdogEvent 'Rotation test'

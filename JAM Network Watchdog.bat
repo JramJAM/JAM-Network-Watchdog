@@ -158,7 +158,7 @@ function ConvertTo-WatchdogSettings([Collections.IDictionary]$Values) {
     foreach ($field in $watchdogNumbers) {
         $number = 0
         $rawValue = $Values[$field.Key]
-        if ($field.Key -eq 'STARTUP_GRACE_SECONDS' -and -not $Values.Contains($field.Key)) {
+        if ($field.Key -in 'STARTUP_GRACE_SECONDS','HISTORY_DAYS' -and -not $Values.Contains($field.Key)) {
             $rawValue = $watchdogDefaults[$field.Key]
         }
         if ($rawValue -is [array] -or -not [int]::TryParse([string]$rawValue, [ref]$number) -or
@@ -228,20 +228,36 @@ function Read-WatchdogSettings {
     }
     return $validated
 }
+
+# Serialize appends and rotation with the Settings opening cleanup.
+function Enter-WatchdogHistory([int]$timeout) {
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $gate = [Threading.Mutex]::new($false, "Global\NetworkWatchdog.Events.$sid")
+    try {
+        try { $entered = $gate.WaitOne($timeout) }
+        catch [Threading.AbandonedMutexException] { $entered = $true }
+        if (!$entered) { throw 'Event history is busy.' }
+        return $gate
+    } catch { $gate.Dispose(); throw }
+}
 # END WATCHDOG CONFIGURATION
 
 function Write-WatchdogEvent([string]$Message, [string]$ConsoleDetail) {
-    $line = '{0:yyyy-MM-dd HH:mm:ss zzz}  {1}' -f [DateTimeOffset]::Now, $Message
+    $stamp = [DateTimeOffset]::Now.ToString('yyyy-MM-dd HH:mm:ss zzz', [Globalization.CultureInfo]::InvariantCulture)
+    $line = "$stamp  $Message"
     Write-Host "$line $ConsoleDetail"
     try {
-        [void][IO.Directory]::CreateDirectory($watchdogDirectory)
-        $file = [IO.FileInfo]::new($eventPath)
-        if ($file.Exists -and $file.Length -ge 1MB) {
-            $archive = $eventPath + '.1'
-            [IO.File]::Delete($archive)
-            [IO.File]::Move($eventPath, $archive)
-        }
-        [IO.File]::AppendAllText($eventPath, $line + [Environment]::NewLine)
+        $gate = Enter-WatchdogHistory 5000
+        try {
+            [void][IO.Directory]::CreateDirectory($watchdogDirectory)
+            $file = [IO.FileInfo]::new($eventPath)
+            if ($file.Exists -and $file.Length -ge 1MB) {
+                $archive = $eventPath + '.1'
+                [IO.File]::Delete($archive)
+                [IO.File]::Move($eventPath, $archive)
+            }
+            [IO.File]::AppendAllText($eventPath, $line + [Environment]::NewLine)
+        } finally { $gate.ReleaseMutex(); $gate.Dispose() }
     } catch {
         Write-Warning 'Could not write event history. Check local storage and account permissions.'
     }

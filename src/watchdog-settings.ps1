@@ -10,6 +10,9 @@ try {
     $config = [regex]::Match($source, '(?ms)^# BEGIN WATCHDOG CONFIGURATION\r?\n(.*?)^# END WATCHDOG CONFIGURATION\s*$')
     if (!$config.Success) { throw 'Missing settings definitions.' }
     . ([scriptblock]::Create($config.Groups[1].Value))
+    # Retention is an editor preference, independent of live monitoring actions.
+    $watchdogDefaults.HISTORY_DAYS = 1
+    $watchdogNumbers += @{ Key = 'HISTORY_DAYS'; Label = 'Days to keep'; Min = 1; Max = 9999 }
 } catch {
     if ($MyInvocation.InvocationName -eq '.') { throw }
     [void][Windows.Forms.MessageBox]::Show(
@@ -216,6 +219,7 @@ $inputs = @{}
 $monitorY = 301
 $responseY = 302
 foreach ($field in $watchdogNumbers) {
+    if ($field.Key -eq 'HISTORY_DAYS') { continue }
     if ($field.Key -in 'COUNTDOWN_INTERVAL', 'SHUTDOWN_DELAY_MINUTES') {
         $page = $response
         $y = $responseY
@@ -272,10 +276,25 @@ $modeTip.SetToolTip($browseApps, 'Add one or more .exe files by name.')
 
 Add-Section $history 'Recent events' 12 16 920
 $null = Add-Label $history 'Host and app numbers refer to the lists when monitoring started.' 12 57 920 24
-$historyBox = Add-TextBox $history "$productName event history" 12 86 920 321
+$historyBox = Add-TextBox $history "$productName event history" 12 86 920 286
 $historyBox.ReadOnly = $true
 $refresh = Add-Button $history 'Refresh' 12 421 122
-$historyStatus = Add-Label $history '' 150 427 775 25
+$historyStatus = Add-Label $history '' 150 427 550 25
+$historyHint = Add-Label $history 'Save to filter the view. Older events are deleted the next time Settings opens. One day is 24 hours.' 12 384 920 28
+$historyHint.Name = 'Hint'
+$daysLabel = Add-Label $history 'Days to keep' 707 427 125 25
+$daysLabel.TextAlign = 'TopRight'
+$daysField = $watchdogNumbers | Where-Object Key -eq 'HISTORY_DAYS'
+$historyDays = [Windows.Forms.NumericUpDown]@{
+    Minimum = $daysField.Min
+    Maximum = $daysField.Max
+    Location = [Drawing.Point]::new(842, 424)
+    Size = [Drawing.Size]::new(90, 27)
+    AccessibleName = $daysField.Label
+    AccessibleDescription = $historyHint.Text
+}
+$history.Controls.Add($historyDays)
+$inputs.HISTORY_DAYS = $historyDays
 
 Add-Rule $form 0 577 960 1
 $status = Add-Label $form "Saved settings take effect when $productName restarts." 192 581 490 48
@@ -291,7 +310,7 @@ Set-TabOrder @($hostBox,$testButton,$testOutput,$ruleBox,$requiredBox,$inputs.ST
     $inputs.HOST_PING_DELAY,$inputs.NORMAL_INTERVAL,$inputs.MAX_FAILS)
 Set-TabOrder @($dryRun,$lock,$shutdown,$inputs.COUNTDOWN_INTERVAL,$inputs.SHUTDOWN_DELAY_MINUTES,
     $appList,$addApp,$browseApps,$editApp,$removeApp,$uncheckApps)
-Set-TabOrder @($historyBox,$refresh)
+Set-TabOrder @($historyBox,$refresh,$historyDays)
 $form.ActiveControl = $tabs
 $form.CancelButton = $close
 $close.DialogResult = 'Cancel'
@@ -473,19 +492,32 @@ function Set-FormValues($values) {
     Update-RuleControls
     Update-ShutdownControls
 }
-function Update-EventHistory {
+function Update-EventHistory([switch]$Opening) {
+    $gate = $null
     try {
-        $recent = [WatchdogAppearance.RecentEvents]::Read($eventPath)
-        $historyBox.Lines = $recent
-        $historyBox.SelectionStart = $historyBox.TextLength
-        $historyBox.ScrollToCaret()
-        $historyStatus.Text = if ($recent.Count) {
-            "Showing $($recent.Count) recent events."
-        } else {
-            'No events recorded yet.'
+        if ($Opening) { $gate = Enter-WatchdogHistory 150 }
+        $result = [WatchdogAppearance.EventHistory]::new(
+            $watchdogDirectory, [DateTimeOffset]::Now, $editorState.HistoryDays, $Opening.IsPresent)
+        $recent = $result.Entries
+        $text = $recent -join [Environment]::NewLine
+        if ($historyBox.Text -cne $text) {
+            $historyBox.Text = $text
+            $historyBox.SelectionStart = $historyBox.TextLength
+            $historyBox.ScrollToCaret()
         }
+        if ($Opening -and $result.Pending) { $editorState.CleanupSkipped = $true }
+        $historyStatus.Text = if ($editorState.CleanupSkipped) {
+            'Cleanup incomplete. Reopen Settings to try again.'
+        } elseif ($result.Pending) { 'Some events could not be read. Try Refresh.' }
+        elseif ($recent.Count -eq 1) { 'Showing 1 recent event.' }
+        elseif ($recent.Count) { "Showing $($recent.Count) recent events." }
+        else { 'No events in the saved time range.' }
     } catch {
+        if ($Opening) { $editorState.CleanupSkipped = $true }
+        $historyBox.Clear()
         $historyStatus.Text = 'Could not read event history. Try refreshing.'
+    } finally {
+        if ($gate) { $gate.ReleaseMutex(); $gate.Dispose() }
     }
 }
 
@@ -567,6 +599,8 @@ $save.Add_Click({
             Merge-AdditionalFields $validated.CLOSE_APPS[$i] $appList.Items[$i].Tag
         }
         Write-SettingsFile $settingsPath ($validated | ConvertTo-Json -Depth 100)
+        $editorState.HistoryDays = $validated.HISTORY_DAYS
+        if ($tabs.SelectedTab -eq $history) { Update-EventHistory }
         $editorState.Saved = $values | ConvertTo-Json -Depth 5 -Compress
         $status.Text = if ($editorState.Recover) {
             'Saved. A recovery copy is in your local NetworkWatchdog folder.'
@@ -648,6 +682,7 @@ $editorState = @{ Revision = $null; Recover = $false; Extra = @{} }
 try {
     $editorState.Revision = Get-SettingsRevision
     Set-FormValues (Read-WatchdogSettings)
+    $editorState.CanClean = $true
     $editorState.Recover = $script:legacyAppSelection
     $editorState.Extra = $script:watchdogExtraSettings
     if ($script:missingAppGroups) {
@@ -661,6 +696,7 @@ try {
     $editorState.Recover = $true
     $status.Text = 'Saved settings could not be read. Review dry-run defaults and save to repair.'
 }
+$editorState.HistoryDays = [int]$historyDays.Value
 $editorState.Saved = Get-FormValues | ConvertTo-Json -Depth 5 -Compress
 $startupFolder = if (!$SkipStartupCheck) { [Environment]::GetFolderPath('Startup', 'DoNotVerify') }
 if ($startupFolder) {
@@ -689,7 +725,13 @@ $appearanceTimer.Add_Tick({
     Update-WindowsAppearance
 })
 Initialize-DialogAppearance $form
-$form.Add_Load({ $appearanceTimer.Start() })
+$form.Add_Load({
+    $appearanceTimer.Start()
+    if ($editorState.CanClean) {
+        $editorState.CanClean = $false
+        Update-EventHistory -Opening
+    }
+})
 try { [void]$form.ShowDialog() }
 finally {
     $appearanceTimer.Dispose()

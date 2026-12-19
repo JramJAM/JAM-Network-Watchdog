@@ -88,6 +88,10 @@ try {
     $first = Open-TestEditor
     try {
         $window = Wait-TestEditor $first
+        $events = Join-Path $sandbox 'NetworkWatchdog\watchdog-events.log'
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $events))
+        $expired = '2000-01-01 00:00:00 +00:00  Old sample'
+        [IO.File]::WriteAllText($events, $expired)
         $second = Open-TestEditor
         try {
             if (!$second.WaitForExit(10000) -or $second.ExitCode -ne 0 -or $first.HasExited) {
@@ -104,16 +108,28 @@ try {
         } else { [WatchdogAccessible]::InvokeSave([IntPtr]::new($saveControl.Current.NativeWindowHandle)) }
         for ($i=0; $i -lt 50 -and ![IO.File]::Exists($fixture); $i++) { Start-Sleep -Milliseconds 100 }
         $stored = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($fixture))
-        if (!$stored.DRY_RUN -or $stored.TARGETS -ne '127.0.0.1' -or $stored.CLOSE_APPS.Count) {
+        if ($stored.HISTORY_DAYS -ne 1 -or !$stored.DRY_RUN -or $stored.TARGETS -ne '127.0.0.1' -or $stored.CLOSE_APPS.Count) {
             throw 'Unexpected clean profile.'
         }
     } finally { Close-TestEditor $first }
+    # The next opening must use the saved duration, not the default.
+    $stored.HISTORY_DAYS = 3
+    [IO.File]::WriteAllText($fixture, ($stored | ConvertTo-Json -Depth 5))
+    if ([IO.File]::ReadAllText($events) -cne $expired) { throw 'Duplicate launch or Save repeated cleanup.' }
+    $format = 'yyyy-MM-dd HH:mm:ss zzz'
+    $culture = [Globalization.CultureInfo]::InvariantCulture
+    $old = [DateTimeOffset]::Now.AddDays(-4).ToString($format,$culture) + '  Expired'
+    $keep = [DateTimeOffset]::Now.AddDays(-2).ToString($format,$culture) + '  Retained'
+    [IO.File]::WriteAllLines($events, [string[]]@($old,$keep))
     $reopened = Open-TestEditor
     try {
         $window = Wait-TestEditor $reopened
         $loaded = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,
             'Loaded saved settings from this Windows account. All copies share them.')
         if (!$window.FindFirst([Windows.Automation.TreeScope]::Descendants, $loaded)) { throw 'Profile did not reopen.' }
+        if (([IO.File]::ReadAllLines($events) -join '|') -cne $keep) {
+            throw 'Reopened Settings did not clean the saved three-day range.'
+        }
     } finally { Close-TestEditor $reopened }
 } finally {
     $env:LOCALAPPDATA = $original

@@ -69,8 +69,16 @@ function Invoke-HeaderPress([int]$x, [int]$y) {
     }
 }
 
+function New-TestEvent([DateTimeOffset]$time, [string]$message) {
+    return $time.ToString('yyyy-MM-dd HH:mm:ss zzz', [Globalization.CultureInfo]::InvariantCulture) + '  ' + $message
+}
+
 function Test-HistoryNavigation {
     if ($eventPath -ne (Join-Path $directory 'watchdog-events.log')) { throw 'Unexpected log path.' }
+    $now = [DateTimeOffset]::Now
+    $expiredArchive = New-TestEvent $now.AddHours(-26) 'Expired archived event'
+    $expiredCurrent = New-TestEvent $now.AddHours(-25) 'Expired current event'
+    $archived = New-TestEvent $now.AddHours(-23) 'Recent archived event'
     $tabs.SelectedTab = $monitor
     foreach ($start in 0,1) {
         $from = $tabs.GetTabRect($start)
@@ -79,19 +87,28 @@ function Test-HistoryNavigation {
             Invoke-HeaderPress ($from.Left + $from.Width/2) ($from.Top + $from.Height/2)
             if ($tabs.SelectedIndex -ne $start) { throw 'Could not return to the starting page.' }
             if ($start) { [void]$appList.Focus() } else { [void]$hostBox.Focus() }
-            $sample = "Simulated event from page $start at $x"
+            $sample = New-TestEvent $now.AddMinutes(-1) "Simulated event from page $start at $x"
+            [IO.File]::WriteAllLines("$eventPath.1", [string[]]@($expiredArchive, $archived))
             [IO.File]::WriteAllText($eventPath, $sample)
             Invoke-HeaderPress $x ($target.Top + $target.Height/2)
-            if ($tabs.SelectedTab -ne $history -or !$historyBox.Visible -or $historyBox.Text -ne $sample) {
+            if ($tabs.SelectedTab -ne $history -or !$historyBox.Visible -or
+                $historyBox.Text -cne ($archived + [Environment]::NewLine + $sample)) {
                 throw "Event history did not open and reload from page $start."
             }
         }
     }
     Invoke-HeaderPress 12 $target.Top
     if ($tabs.SelectedTab -ne $history) { throw 'Empty strip space changed the selection.' }
-    [IO.File]::WriteAllText($eventPath, 'Refreshed sample')
+    $refreshed = New-TestEvent $now 'Refreshed sample'
+    [IO.File]::WriteAllText("$eventPath.1", $expiredArchive)
+    [IO.File]::WriteAllLines($eventPath, [string[]]@($expiredCurrent, $refreshed))
     $refresh.PerformClick()
-    if ($historyBox.Text -ne 'Refreshed sample') { throw 'History did not refresh.' }
+    if ($historyBox.Text -cne $refreshed) { throw 'Refresh did not show only the last 24 hours of events.' }
+    $historyDays.Value = 2
+    $refresh.PerformClick()
+    if ($historyBox.Text -cne $refreshed -or ![IO.File]::Exists("$eventPath.1") -or
+        [IO.File]::ReadAllLines($eventPath).Count -ne 2) { throw 'Refresh used an unsaved value or deleted events.' }
+    $historyDays.Value = 1
     $tabs.SelectedTab = $monitor
 }
 
@@ -207,12 +224,58 @@ function Test-Appearance {
     if ([IO.File]::ReadAllText($appearancePath) -ne 'System') { throw 'Contrast mode allowed an override.' }
 }
 
+function Test-RetentionWindow {
+    $now = [DateTimeOffset]::Parse('2026-11-02T05:00:00Z')
+    $edge = '2026-11-01 01:00:00 -04:00  Boundary'
+    $old = '2026-11-01 00:59:59 -04:00  Expired'
+    $new = '2026-11-01 01:00:00 -05:00  Recent'
+    $future = '2026-11-02 05:00:01 +00:00  Clock ahead'
+    $unknown = 'Unrecognized ' + [char]0x03A9
+    $archive = "$eventPath.1"
+    $other = Join-Path $directory 'unrelated.log'
+    [IO.File]::WriteAllText($other, $old)
+    [IO.File]::WriteAllText($archive, "$old`r`n$edge")
+    [IO.File]::WriteAllText($eventPath, "$unknown`n$new`r`n$old`n$future")
+    $recent = [WatchdogAppearance.EventHistory]::new($directory,$now,1,$true)
+    if ($recent.Pending -or ($recent.Entries -join '|') -cne "$edge|$new" -or
+        [IO.File]::ReadAllText($archive) -cne $edge -or
+        [IO.File]::ReadAllText($eventPath) -cne "$unknown`n$new`r`n$future") {
+        throw 'Incorrect cutoff, offsets or history persistence.'
+    }
+    $later = [WatchdogAppearance.EventHistory]::new($directory,$now.AddSeconds(1),1,$true)
+    if ($later.Pending -or [IO.File]::Exists($archive) -or ($later.Entries -join '|') -cne "$new|$future") {
+        throw 'Expired archive survived or a recent entry was lost.'
+    }
+    [IO.File]::WriteAllText($eventPath, "$old`r`n$new`r`n")
+    $writer = [IO.File]::Open($eventPath, 'Append', 'Write', 'Read')
+    try {
+        $busy = [WatchdogAppearance.EventHistory]::new($directory,$now,1,$true)
+        if (!$busy.Pending -or ($busy.Entries -join '|') -cne $new) { throw 'Busy log was not deferred.' }
+        $bytes = [Text.Encoding]::UTF8.GetBytes($edge)
+        $writer.Write($bytes, 0, $bytes.Length)
+    } finally { $writer.Dispose() }
+    $readOnly = [WatchdogAppearance.EventHistory]::new($directory,$now,1,$false)
+    if ($readOnly.Pending -or [IO.File]::ReadAllText($eventPath) -cne "$old`r`n$new`r`n$edge" -or
+        [IO.File]::ReadAllText($other) -cne $old -or (Get-ChildItem $watchdogDirectory -Filter '*.tmp')) {
+        throw 'A read lost data, changed another log or left a temporary file.'
+    }
+    [IO.File]::WriteAllLines($eventPath, [string[]](@($new) * 300))
+    $many = [WatchdogAppearance.EventHistory]::new($directory,$now,1,$true)
+    if ($many.Entries.Count -ne 250 -or [IO.File]::ReadAllLines($eventPath).Count -ne 300) {
+        throw 'The display limit should not discard saved entries.'
+    }
+}
+
 $probe.Add_Tick({
     try {
         if ($settingsPath -ne $fixture) { throw 'Profile escaped test directory.' }
         switch ($check.Step) {
             'Start' {
                 if (!$dryRun.Checked -or !$editorState.Recover) { throw 'Missing dry-run recovery.' }
+                if ($historyDays.Value -ne 1) { throw 'Missing one-day default.' }
+                if ([IO.File]::Exists($eventPath) -ne ($Scenario -eq 'Damaged')) {
+                    throw 'Opening cleanup must respect valid saved settings and skip damaged profiles.'
+                }
                 if ($Scenario -eq 'Damaged') {
                     Test-Appearance
                     Update-WindowsAppearance
@@ -243,8 +306,22 @@ $probe.Add_Tick({
                 $check.Step = 'Repair'
             }
             'Repair' {
+                $tabs.SelectedTab = $history
+                $historyDays.Value = 2
+                $oldEvent = New-TestEvent ([DateTimeOffset]::Now.AddHours(-30)) 'Older sample'
+                [IO.File]::WriteAllText($eventPath, $oldEvent)
                 $check.Step = 'Recover'
                 $save.PerformClick()
+                if ($oldEvent -cnotin $historyBox.Lines) { throw 'Saved range did not update the display.' }
+                $historyDays.Value = 1
+                $save.PerformClick()
+                $tabs.SelectedTab = $monitor
+                $tabs.SelectedTab = $history
+                $refresh.PerformClick()
+                if ($historyBox.Text -or [IO.File]::ReadAllText($eventPath) -cne $oldEvent) {
+                    throw 'Save, navigation or refresh removed an old event before reopening Settings.'
+                }
+                $tabs.SelectedTab = $monitor
                 if ($check.Error) { return }
                 $copies = @(Get-ChildItem -LiteralPath $directory -Filter 'settings.json.recovery-*.bak')
                 if ($copies.Count -ne 1 -or [IO.File]::ReadAllText($copies[0].FullName) -cne $before -or
@@ -334,10 +411,13 @@ try {
         } | ConvertTo-Json -Depth 5
     }
     [IO.File]::WriteAllText($fixture, $before)
+    [IO.File]::WriteAllText((Join-Path $directory 'watchdog-events.log'),
+        (New-TestEvent ([DateTimeOffset]::Now.AddDays(-2)) 'Expired on launch'))
     $probe.Start()
     . $editor -SkipStartupCheck
     if ($check.Error) { throw $check.Error }
     if ($check.Step -ne 'Done') { throw 'Editor closed unexpectedly.' }
+    Test-RetentionWindow
 } finally {
     $probe.Dispose()
     $env:LOCALAPPDATA = $originalLocal
