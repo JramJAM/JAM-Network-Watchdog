@@ -39,8 +39,8 @@ $probe.Add_Tick({
             $tabs.SelectedTab = $history
             Assert-TabOrder $form @($tabs,$historyBox,$refresh,$historyDays,$reset)
             if ($historyDays.AccessibleName -cne 'Days to keep' -or $historyDays.Minimum -ne 1 -or
-                $historyDays.Maximum -ne 9999 -or $historyDays.Value -ne 1 -or $historyDays.DecimalPlaces -ne 0) {
-                throw 'Days to keep must default to one whole day and support 1 through 9999.'
+                $historyDays.Maximum -ne 9999 -or $historyDays.Value -ne 7 -or $historyDays.DecimalPlaces -ne 0) {
+                throw 'Days to keep must default to seven days and support 1 through 9999.'
             }
             if ([Math]::Abs($historyDays.Right - $historyBox.Right) -gt 1 -or
                 $historyDays.Left -le $historyStatus.Right -or $historyDays.Top -ge $refresh.Bottom -or
@@ -107,14 +107,14 @@ $probe.Add_Tick({
             Set-FormValues $stored
             $beforeReset = [IO.File]::ReadAllText($fixture)
             $reset.PerformClick()
-            if ($historyDays.Value -ne 1) { throw 'Restore defaults did not reset Days to keep.' }
+            if ($historyDays.Value -ne 7) { throw 'Restore defaults did not reset Days to keep.' }
             if ($hostBox.Text -ne '127.0.0.1' -or $requiredBox.Text -or $appList.Items.Count -or !$dryRun.Checked) {
                 throw 'Restore defaults must show loopback, no apps and dry run.'
             }
             if ([IO.File]::ReadAllText($fixture) -cne $beforeReset) { throw 'Reset changed settings before Save.' }
             $save.PerformClick()
             $restored = Read-WatchdogSettings
-            if ($restored.HISTORY_DAYS -ne 1) { throw 'Saving restored defaults did not retain the one-day period.' }
+            if ($restored.HISTORY_DAYS -ne 7) { throw 'Saving restored defaults did not retain the seven-day period.' }
             if ($restored.TARGETS -ne '127.0.0.1' -or $restored.CLOSE_APPS.Count -or !$restored.DRY_RUN) {
                 throw 'Could not save safe defaults.'
             }

@@ -76,9 +76,9 @@ function New-TestEvent([DateTimeOffset]$time, [string]$message) {
 function Test-HistoryNavigation {
     if ($eventPath -ne (Join-Path $directory 'watchdog-events.log')) { throw 'Unexpected log path.' }
     $now = [DateTimeOffset]::Now
-    $expiredArchive = New-TestEvent $now.AddHours(-26) 'Expired archived event'
-    $expiredCurrent = New-TestEvent $now.AddHours(-25) 'Expired current event'
-    $archived = New-TestEvent $now.AddHours(-23) 'Recent archived event'
+    $expiredArchive = New-TestEvent $now.AddHours(-170) 'Expired archived event'
+    $expiredCurrent = New-TestEvent $now.AddHours(-169) 'Expired current event'
+    $archived = New-TestEvent $now.AddHours(-167) 'Recent archived event'
     $tabs.SelectedTab = $monitor
     foreach ($start in 0,1) {
         $from = $tabs.GetTabRect($start)
@@ -103,12 +103,12 @@ function Test-HistoryNavigation {
     [IO.File]::WriteAllText("$eventPath.1", $expiredArchive)
     [IO.File]::WriteAllLines($eventPath, [string[]]@($expiredCurrent, $refreshed))
     $refresh.PerformClick()
-    if ($historyBox.Text -cne $refreshed) { throw 'Refresh did not show only the last 24 hours of events.' }
-    $historyDays.Value = 2
+    if ($historyBox.Text -cne $refreshed) { throw 'Refresh did not show only the last seven days of events.' }
+    $historyDays.Value = 8
     $refresh.PerformClick()
     if ($historyBox.Text -cne $refreshed -or ![IO.File]::Exists("$eventPath.1") -or
         [IO.File]::ReadAllLines($eventPath).Count -ne 2) { throw 'Refresh used an unsaved value or deleted events.' }
-    $historyDays.Value = 1
+    $historyDays.Value = 7
     $tabs.SelectedTab = $monitor
 }
 
@@ -272,8 +272,9 @@ $probe.Add_Tick({
         switch ($check.Step) {
             'Start' {
                 if (!$dryRun.Checked -or !$editorState.Recover) { throw 'Missing dry-run recovery.' }
-                if ($historyDays.Value -ne 1) { throw 'Missing one-day default.' }
-                if ([IO.File]::Exists($eventPath) -ne ($Scenario -eq 'Damaged')) {
+                if ($historyDays.Value -ne 7) { throw 'Missing seven-day default.' }
+                $expectedEvents = if ($Scenario -eq 'Damaged') { "$expiredSample|$recentSample" } else { $recentSample }
+                if (([IO.File]::ReadAllLines($eventPath) -join '|') -cne $expectedEvents) {
                     throw 'Opening cleanup must respect valid saved settings and skip damaged profiles.'
                 }
                 if ($Scenario -eq 'Damaged') {
@@ -315,6 +316,7 @@ $probe.Add_Tick({
                 if ($oldEvent -cnotin $historyBox.Lines) { throw 'Saved range did not update the display.' }
                 $historyDays.Value = 1
                 $save.PerformClick()
+                if ((Read-WatchdogSettings).HISTORY_DAYS -ne 1) { throw 'An explicit one-day setting was lost.' }
                 $tabs.SelectedTab = $monitor
                 $tabs.SelectedTab = $history
                 $refresh.PerformClick()
@@ -411,8 +413,9 @@ try {
         } | ConvertTo-Json -Depth 5
     }
     [IO.File]::WriteAllText($fixture, $before)
-    [IO.File]::WriteAllText((Join-Path $directory 'watchdog-events.log'),
-        (New-TestEvent ([DateTimeOffset]::Now.AddDays(-2)) 'Expired on launch'))
+    $expiredSample = New-TestEvent ([DateTimeOffset]::Now.AddDays(-8)) 'Outside default range'
+    $recentSample = New-TestEvent ([DateTimeOffset]::Now.AddDays(-6)) 'Inside default range'
+    [IO.File]::WriteAllLines((Join-Path $directory 'watchdog-events.log'), [string[]]@($expiredSample,$recentSample))
     $probe.Start()
     . $editor -SkipStartupCheck
     if ($check.Error) { throw $check.Error }

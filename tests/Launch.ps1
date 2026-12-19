@@ -108,7 +108,7 @@ try {
         } else { [WatchdogAccessible]::InvokeSave([IntPtr]::new($saveControl.Current.NativeWindowHandle)) }
         for ($i=0; $i -lt 50 -and ![IO.File]::Exists($fixture); $i++) { Start-Sleep -Milliseconds 100 }
         $stored = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($fixture))
-        if ($stored.HISTORY_DAYS -ne 1 -or !$stored.DRY_RUN -or $stored.TARGETS -ne '127.0.0.1' -or $stored.CLOSE_APPS.Count) {
+        if ($stored.HISTORY_DAYS -ne 7 -or !$stored.DRY_RUN -or $stored.TARGETS -ne '127.0.0.1' -or $stored.CLOSE_APPS.Count) {
             throw 'Unexpected clean profile.'
         }
     } finally { Close-TestEditor $first }

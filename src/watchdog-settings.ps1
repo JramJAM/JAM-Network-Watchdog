@@ -11,7 +11,7 @@ try {
     if (!$config.Success) { throw 'Missing settings definitions.' }
     . ([scriptblock]::Create($config.Groups[1].Value))
     # Retention is an editor preference, independent of live monitoring actions.
-    $watchdogDefaults.HISTORY_DAYS = 1
+    $watchdogDefaults.HISTORY_DAYS = 7
     $watchdogNumbers += @{ Key = 'HISTORY_DAYS'; Label = 'Days to keep'; Min = 1; Max = 9999 }
 } catch {
     if ($MyInvocation.InvocationName -eq '.') { throw }
